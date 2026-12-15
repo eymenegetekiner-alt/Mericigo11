@@ -4,6 +4,7 @@ import importlib
 # app_id -> (module, class)
 REGISTRY = {
     "explorer": ("apps.explorer", "ExplorerApp"),
+    "antivirus": ("apps.antivirus", "AntivirusApp"),
     "browser": ("apps.browser", "BrowserApp"),
     "settings": ("apps.settings", "SettingsApp"),
     "installer": ("apps.installer", "InstallerApp"),
@@ -21,10 +22,12 @@ REGISTRY = {
     "weather": ("apps.weather", "WeatherApp"),
     "errorbox": ("apps.errorbox", "ErrorBoxApp"),     # used by the fake Popup.exe virus
     "joke": ("apps.joke", "JokeApp"),                 # used by the fake Prank.exe virus
+    "avalert": ("apps.avalert", "AvAlertApp"),        # antivirus threat alert
+    "smartscreen": ("apps.smartscreen", "SmartScreenApp"),
 }
-SYSTEM_ONLY = ["installer", "errorbox", "joke"]
+SYSTEM_ONLY = ["installer", "errorbox", "joke", "avalert", "smartscreen"]
 
-PREINSTALLED = ["explorer", "browser", "settings"]
+PREINSTALLED = ["explorer", "browser", "settings", "antivirus"]
 DOWNLOADABLE = ["calculator", "notepad", "paint", "clock", "calendar", "music",
                 "snake", "minesweeper", "tictactoe", "taskmgr", "terminal", "weather"]
 

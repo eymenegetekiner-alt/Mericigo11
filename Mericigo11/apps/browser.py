@@ -12,7 +12,7 @@ HOME = "mericigo://home"
 DL = "download.app"
 NEWS = "news.mericigo"
 HELP = "help.mericigo"
-VS = "virus.store"
+VS = "free.hack"
 KNOWN = {HOME, DL, NEWS, HELP, VS}
 
 
@@ -53,6 +53,8 @@ class BrowserApp(App):
         low = low.rstrip("/")
         if low in ("", "home", "start", "mericigo://home", "about:home"):
             return HOME
+        if low == "virus.store":          # old name of the site
+            return VS
         if low in KNOWN:
             return low
         if low.startswith("search?q="):
@@ -419,7 +421,7 @@ class BrowserApp(App):
         for i in range(0, hdr.h, 3):
             pygame.draw.line(s, (0, 0, 0), (hdr.x, hdr.y + i), (hdr.right, hdr.y + i))
         icons.skull(s, (hdr.x + 66, hdr.y + 72), 54, red)
-        ui.text(s, "virus.store", (hdr.x + 116, hdr.y + 36), 38, (255, 60, 60), True, mono=True)
+        ui.text(s, "free.hack", (hdr.x + 116, hdr.y + 36), 38, (60, 255, 90), True, mono=True)
         ui.text(s, T("vs_tagline"), (hdr.x + 120, hdr.y + 90), 14, (220, 170, 170), mono=True)
         y = hdr.bottom + 22
         pad = 30
@@ -444,6 +446,7 @@ class BrowserApp(App):
             ui.text(s, vz.exe_name(vid), (r.x + 76, r.y + 16), 16, (240, 230, 230), True, mono=True, maxw=card_w - 90)
             danger = vz.VIRUSES[vid][1]
             ui.text(s, T("vs_danger"), (r.x + 76, r.y + 44), 11, dim)
+            ui.text(s, T("vs_real", name=T("vname_" + vid)), (r.right - 14, r.y + 44), 10, (120, 90, 95), anchor="topright")
             dx = r.x + 76 + ui.text_w(T("vs_danger"), 11) + 14
             for k in range(5):
                 icons.skull(s, (dx + k * 18, r.y + 51), 12, red if k < danger else (60, 40, 44))

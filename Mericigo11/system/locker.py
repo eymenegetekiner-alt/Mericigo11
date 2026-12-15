@@ -20,6 +20,9 @@ class LockerScreen:
     def unlock(self):
         if not self.unlocked:
             self.unlocked = True
+            if not self.shell.viruses.gdi and not self.shell.viruses.popup_on:
+                from system import sound
+                sound.fan_stop()
             target = self.back_to if self.back_to is not None else self.shell.desktop
             if target is None:
                 self.shell.after_boot()

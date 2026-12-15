@@ -42,8 +42,11 @@ class Shell:
         self.lang_after_reset = None
         from system.viruses import VirusManager, apply_renames
         self.viruses = VirusManager(self)
+        from system.antivirus import Antivirus
+        self.av = Antivirus(self)
         apply_renames(self.data)
         self.watch_t = 0.0
+        self.bsod_plan = None          # [count, seconds left] from the Terminal "bluescreen" command
         self.downloads = DownloadManager(self)
         self.desktop = None
         self.notifications = []
@@ -164,6 +167,7 @@ class Shell:
         storage.wipe()
         storage.remove_legacy()
         self.data, self.data_status = storage.default_data(), "new"
+        self.bsod_plan = None
         import lang as _l
         _l.OVERRIDES.clear()
         self.end_session()
@@ -176,9 +180,28 @@ class Shell:
         self.lang_after_reset = lang.current()
         storage.wipe()          # remove a leftover data.dll.tmp too
         self.data, self.data_status = storage.default_data(), "new"
+        self.bsod_plan = None
         lang.OVERRIDES.clear()
         self.end_session()
         self.after_reset()
+
+    def schedule_bsod(self, count, secs):
+        self.bsod_plan = [int(count), float(secs)]
+
+    def cancel_bsod(self):
+        self.bsod_plan = None
+
+    def manual_crash(self, count):
+        """Terminal 'bluescreen': show the crash screen `count` times, then boot normally.
+        These never trigger the automatic reset and never delete data."""
+        if self.data_status != "ok" or not self.data.get("setup_done"):
+            return
+        self.data["infected"] = "cmd"
+        self.data["cmd_crashes_left"] = int(count)
+        self.save()
+        self.end_session()
+        from system.crash import CrashScreen
+        self.goto(CrashScreen(self, "cmd"))
 
     def virus_crash(self, vid):
         """A fake GDI virus finished: Mericigo 'crashes' -> boot logo -> crash screen."""
@@ -259,19 +282,43 @@ class Shell:
     def open_file(self, folder, f):
         ftype = f.get("type")
         if ftype == "exe":
-            return self.open_app("installer", app_id=f.get("app"))
+            aid = str(f.get("app"))
+            if aid.startswith("v:") and self.av.smartscreen:
+                return self.open_app("smartscreen", vid=aid[2:])     # unrecognized app warning
+            return self.open_app("installer", app_id=aid)
         if ftype == "txt":
             if self.is_installed("notepad"):
                 return self.open_app("notepad", folder=folder, name=f["name"])
             self.notify(T("no_app_title"), T("no_app_txt"), "notepad")
         return None
 
-    def notify(self, title, body, icon="settings"):
+    def notify(self, title, body, icon="settings", action=None):
         import time
-        self.notifications.insert(0, {"title": title, "body": body, "icon": icon, "time": time.time()})
+        self.notifications.insert(0, {"title": title, "body": body, "icon": icon, "time": time.time(), "action": action})
         del self.notifications[30:]
         if self.desktop:
-            self.desktop.toast(title, body, icon)
+            self.desktop.toast(title, body, icon, action)
+
+    # ------------------------------------------------------------ fake viruses (free.hack)
+    def install_virus(self, vid):
+        """Setup finished: the virus goes to C:\\Program Files\\free.hack and gets a desktop
+        icon. It does NOT start by itself; the antivirus (if on) detects it now."""
+        inst = self.data.setdefault("virus_installed", [])
+        if vid not in inst:
+            inst.append(vid)
+        self.save()
+        self.av.detect(vid, "installed")
+
+    def run_virus(self, vid):
+        """Double-click on an installed virus."""
+        if self.av.on:
+            from system import sound
+            sound.alarm()
+            self.av.log(vid, "blocked")
+            self.save()
+            self.open_app("avalert", vid=vid)
+            return
+        self.viruses.start(vid)
 
     def app_crashed(self, win, e):
         traceback.print_exc()
@@ -368,6 +415,13 @@ class Shell:
                     continue
             self.screen_obj.handle(ev)
         self.downloads.update(dt)
+        # a blue screen planned with the Terminal "bluescreen" command
+        if self.bsod_plan:
+            self.bsod_plan[1] -= dt
+            if self.bsod_plan[1] <= 0:
+                count = self.bsod_plan[0]
+                self.bsod_plan = None
+                self.manual_crash(count)
         # watch for data.dll being deleted by hand while Mericigo runs
         self.watch_t += dt
         if self.watch_t >= 1.0:

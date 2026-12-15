@@ -13,7 +13,7 @@ import random
 import pygame
 import lang
 from lang import T
-from system import ui, icons
+from system import ui, icons, sound
 from system.ui import W, H, TASKBAR_H
 
 # id: (kind, danger 1-5, crash code or None)
@@ -39,10 +39,12 @@ RENAME_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghkmnpqrstuvwxyz0123456789#$%&@!?"
 
 
 def exe_name(vid):
-    return T("app_v:" + vid) + ".exe"
+    return T("app_v:" + vid) + ".exe"      # e.g. roblox-hack.exe
 
 
 def crash_code(vid):
+    if vid == "cmd":
+        return "MANUALLY_INITIATED_CRASH"
     code = VIRUSES.get(vid, ("gdi", 0, "VIRU999"))[2] or "VIRU999"
     if vid == "tunnel" and lang.current() == "tr":
         return "V00000"          # as requested for the Turkish tunnel crash text
@@ -63,6 +65,7 @@ class VirusManager:
 
     def clear(self):
         """Stop every running effect (restart / shut down / crash)."""
+        sound.fan_stop()
         self.gdi = None
         self.t = 0.0
         self.prev = None
@@ -81,8 +84,24 @@ class VirusManager:
         return bool(self.shell.data.get("reduce_flashing"))
 
     # ------------------------------------------------------------ start
+    def stop(self, vid):
+        """Antivirus removed this virus: stop its effect."""
+        if self.gdi == vid:
+            self._undo_shake()
+            self.gdi = None
+            sound.fan_stop()
+        if vid == "popup" and self.popup_on:
+            self.popup_on = False
+            d = self.shell.desktop
+            if d:
+                for w in d.wm.find_app("errorbox"):
+                    d.wm.close(w)
+            sound.fan_stop()
+
     def start(self, vid):
         kind = VIRUSES[vid][0]
+        if kind in ("gdi", "popup", "locker"):
+            sound.fan_start(0.15)          # the PC fan spins up
         if kind == "gdi":
             self._undo_shake()
             self.gdi = vid
@@ -128,7 +147,7 @@ class VirusManager:
             return "".join(rnd.choice(RENAME_CHARS) for _ in range(n))
         data = self.shell.data
         data["renamed"] = {aid: junk(rnd.randint(5, 10)) for aid in registry.REGISTRY
-                           if aid not in ("installer", "errorbox", "joke")}
+                           if aid not in ("installer", "errorbox", "joke", "avalert", "smartscreen")}
         # desktop files get random names too (keep the extension so they still open)
         from system import storage
         pos = data.setdefault("icon_pos", {})
@@ -152,6 +171,7 @@ class VirusManager:
             return
         self.t += dt
         k = self.strength()
+        sound.fan_volume(0.15 + 0.8 * k)    # fan gets louder as the virus gets stronger
         if self.gdi == "melt":
             if self.melt is None:
                 self.melt = [[0.0, random.uniform(0.4, 1.6)] for _ in range(W // 16)]

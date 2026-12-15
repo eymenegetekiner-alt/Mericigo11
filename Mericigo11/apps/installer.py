@@ -43,7 +43,7 @@ class InstallerApp(App):
         target = self.target
         self.close()
         if self.is_virus:
-            self.shell.viruses.start(target[2:])     # fake virus: effect starts now
+            self.shell.install_virus(target[2:])     # installed; starts only when opened
         elif self.launch:
             self.shell.open_app(target)
 
@@ -86,7 +86,12 @@ class InstallerApp(App):
             loc = pygame.Rect(x, y + 38, cw, 30)
             ui.rrect(s, C["input"], loc, 4)
             ui.rrect(s, C["border"], loc, 4, 1)
-            ui.text(s, "C:\\Program Files\\Mericigo\\" + name.replace(" ", ""), (loc.x + 8, loc.centery), 12, anchor="midleft", maxw=loc.w - 16)
+            if self.is_virus:
+                from system.antivirus import install_path
+                path = install_path(self.target[2:])
+            else:
+                path = "C:\\Program Files\\Mericigo\\" + name.replace(" ", "")
+            ui.text(s, path, (loc.x + 8, loc.centery), 12, anchor="midleft", maxw=loc.w - 16)
             ui.text(s, T("inst_space", mb=12 + len(name) * 3), (x, loc.bottom + 10), 12, C["sub"])
         elif self.step == 2:
             y = ui.text_block(s, T("inst_installing", name=name), (x, 28), 20, cw, C["text"], True, 28)

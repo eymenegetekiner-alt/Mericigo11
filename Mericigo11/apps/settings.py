@@ -6,7 +6,7 @@ import lang
 import apps as registry
 from system import ui, icons, storage, wallpaper
 
-PAGES = ["system", "display", "personal", "apps", "accounts", "language"]
+PAGES = ["system", "display", "security", "personal", "apps", "accounts", "language"]
 
 
 class SettingsApp(App):
@@ -86,7 +86,7 @@ class SettingsApp(App):
         ui.avatar(s, (36, 40), 22, self.shell.avatar_color(), self.shell.user["name"])
         ui.text(s, self.shell.user["name"], (68, 30), 14, bold=True, maxw=150)
         ui.text(s, T("local_account"), (68, 50), 11, C["sub"])
-        glyphs = {"system": "settings", "display": "taskmgr", "personal": "paint", "apps": "installer", "accounts": "browser", "language": "clock"}
+        glyphs = {"system": "settings", "display": "taskmgr", "security": "antivirus", "personal": "paint", "apps": "installer", "accounts": "browser", "language": "clock"}
         for i, p in enumerate(PAGES):
             r = pygame.Rect(10, 84 + i * 40, 210, 36)
             sel = p == self.page
@@ -186,6 +186,26 @@ class SettingsApp(App):
             self.hits.add(rr, fn)
             y += 72
         ui.text_block(s, T("set_fs_keys"), (x, y + 4), 12, cw, C["sub"])
+
+    def page_security(self, s, x, y, cw):
+        C = ui.C
+        av = self.shell.av
+        from apps.antivirus import shield
+        r = self.card(s, x, y, cw, 90)
+        shield(s, (r.x + 46, r.centery), 52, av.on)
+        ui.text(s, T("av_protected") if av.on else T("av_unprotected"), (r.x + 90, r.y + 24), 16, bold=True)
+        ui.text(s, T("av_name"), (r.x + 90, r.y + 52), 12, C["sub"])
+        self.button(s, (r.right - 176, r.centery - 17, 160, 34), T("av_open"), lambda: self.shell.open_app("antivirus"), size=13)
+        y = r.bottom + 14
+        for title, sub, on, fn in (
+                (T("av_realtime"), T("av_realtime_sub"), av.on, lambda: av.set_on(not av.on)),
+                (T("av_smartscreen"), T("av_smartscreen_sub"), av.smartscreen, lambda: av.set_smartscreen(not av.smartscreen))):
+            rr = self.card(s, x, y, cw, 64)
+            ui.text(s, title, (rr.x + 18, rr.y + 14), 14)
+            ui.text(s, sub, (rr.x + 18, rr.y + 38), 12, C["sub"], maxw=cw - 200)
+            ui.toggle(s, self.hits, (rr.right - 64, rr.centery - 11, 46, 22), on, fn, self.mouse, T("sw_on"), T("sw_off"))
+            self.hits.add(rr, fn)
+            y += 72
 
     def page_personal(self, s, x, y, cw):
         C = ui.C

@@ -43,8 +43,8 @@ class Desktop:
         self.ctx = None
         self.search.focus = False
 
-    def toast(self, title, body, icon):
-        self.toasts.append({"title": title, "body": body, "icon": icon, "t": 0.0})
+    def toast(self, title, body, icon, action=None):
+        self.toasts.append({"title": title, "body": body, "icon": icon, "t": 0.0, "action": action})
         self.toasts = self.toasts[-4:]
 
     def desktop_items(self):
@@ -53,6 +53,9 @@ class Desktop:
             items.append(("app:" + a, T("app_" + a), a, None))
         for f in storage.files(self.shell.data, "Desktop"):
             items.append(("file:" + f["name"], f["name"], None, f))
+        from system.viruses import exe_name
+        for vid in self.shell.data.get("virus_installed", []):
+            items.append(("virus:" + vid, exe_name(vid), "v:" + vid, None))
         return items
 
     def icon_positions(self):
@@ -77,7 +80,9 @@ class Desktop:
     def open_item(self, key):
         for k, label, app_id, f, r in self.icon_positions():
             if k == key:
-                if app_id:
+                if app_id and app_id.startswith("v:"):
+                    self.shell.run_virus(app_id[2:])
+                elif app_id:
                     self.shell.open_app(app_id)
                 elif f:
                     self.shell.open_file("Desktop", f)
@@ -265,6 +270,10 @@ class Desktop:
             f = storage.find(self.shell.data, "Desktop", name)
             items = [(T("ctx_open"), lambda: self.open_item(key)),
                      (T("ctx_delete"), lambda: self.delete_desktop_file(name))]
+        elif key and key.startswith("virus:"):
+            vid = key[6:]
+            items = [(T("ctx_open"), lambda: self.open_item(key)),
+                     (T("ctx_delete"), lambda: self.shell.av.delete(vid))]
         elif key:
             items = [(T("ctx_open"), lambda: self.open_item(key))]
             aid = key[4:]
@@ -401,6 +410,13 @@ class Desktop:
         icons.draw_glyph_line(surf, "wifi", (sys_r.x + 6, sys_r.y + 8, 24, 24), ui.C["text"])
         icons.draw_glyph_line(surf, "volume", (sys_r.x + 34, sys_r.y + 8, 24, 24), ui.C["text"])
         self.hits.add(sys_r, lambda: self.shell.notify("Wi-Fi", T("wifi_fake"), "settings"))
+        av_r = pygame.Rect(sys_r.x - 40, H - TASKBAR_H + 4, 36, 40)
+        if av_r.collidepoint(self.mouse):
+            ui.rrect(surf, ui.C["hover"], av_r, 5)
+        from apps.antivirus import shield
+        shield(surf, av_r.center, 20, self.shell.av.on)
+        self.hits.add(av_r, lambda: self.shell.open_app("antivirus"))
+        sys_r = av_r
         lang_r = pygame.Rect(sys_r.x - 44, H - TASKBAR_H + 4, 40, 40)
         if lang_r.collidepoint(self.mouse):
             ui.rrect(surf, ui.C["hover"], lang_r, 5)
@@ -535,6 +551,10 @@ class Desktop:
             icons.draw_app(surf, n["icon"], (card.x + 10, card.y + 12), 20)
             ui.text(surf, n["title"], (card.x + 40, card.y + 10), 13, bold=True, maxw=card.w - 50)
             ui.text(surf, n["body"], (card.x + 40, card.y + 32), 12, ui.C["sub"], maxw=card.w - 50)
+            if n.get("action"):
+                if card.collidepoint(self.mouse):
+                    ui.rrect(surf, ui.C["accent"], card, 6, 1)
+                self.hits.add(card, lambda a=n["action"]: (self.close_menus(), a()))
             y += 68
         # mini calendar
         cal = pygame.Rect(rect.x + 12, rect.bottom - 220, pw - 24, 208)
@@ -576,8 +596,14 @@ class Desktop:
             icons.draw_app(surf, tst["icon"], (r.x + 14, r.y + 14), 24)
             ui.text(surf, tst["title"], (r.x + 50, r.y + 14), 14, bold=True, maxw=r.w - 64)
             ui.text_block(surf, tst["body"], (r.x + 50, r.y + 38), 12, r.w - 64, ui.C["sub"], max_lines=2)
-            self.hits.add(r, lambda x=tst: self.toasts.remove(x) if x in self.toasts else None)
+            self.hits.add(r, lambda x=tst: self.click_toast(x))
             y -= 94
+
+    def click_toast(self, tst):
+        if tst in self.toasts:
+            self.toasts.remove(tst)
+        if tst.get("action"):
+            tst["action"]()
 
     def dl_panel_h(self, jobs):
         return 46 + len(jobs) * 64

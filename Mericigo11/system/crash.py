@@ -38,6 +38,15 @@ class CrashScreen:
         self.vid = vid
         self.t = 0.0
         self.restarting = False
+        d = shell.data
+        if vid == "cmd":
+            self.count = 0
+        else:
+            # how many virus blue screens in a row (saved, so it survives restarts)
+            d["crash_count"] = int(d.get("crash_count", 0)) + 1
+            self.count = d["crash_count"]
+            shell.save()
+        self.auto_reset = vid != "cmd" and self.count >= 2
 
     def handle(self, ev):
         pass        # nothing to click: like a real crash screen, it restarts by itself
@@ -46,6 +55,17 @@ class CrashScreen:
         self.t += dt
         if self.t >= COLLECT_TIME and not self.restarting:
             self.restarting = True
+            d = self.shell.data
+            if self.auto_reset:
+                # second virus blue screen in a row: reset this PC automatically
+                self.shell.reset_pc()
+                return
+            if self.vid == "cmd":
+                d["cmd_crashes_left"] = int(d.get("cmd_crashes_left", 1)) - 1
+                if d["cmd_crashes_left"] <= 0:
+                    d["infected"] = None          # done: next start is normal
+                    d.pop("cmd_crashes_left", None)
+                self.shell.save()
             from system.boot import BootScreen
             self.shell.goto(BootScreen(self.shell, "crashboot"))
 
@@ -65,5 +85,11 @@ class CrashScreen:
         draw_qr(surf, pygame.Rect(x, qy, 120, 120), "mericigo-" + code)
         tx = x + 146
         ui.text_block(surf, T("crash_more"), (tx, qy), 14, W - tx - x, (230, 240, 255))
-        ui.text_block(surf, T("crash_fix"), (tx, qy + 46), 14, W - tx - x, (230, 240, 255))
+        if self.auto_reset:
+            fix = T("crash_auto_reset")
+        elif self.vid == "cmd":
+            fix = T("crash_cmd_left", n=max(0, int(self.shell.data.get("cmd_crashes_left", 1)) - 1))
+        else:
+            fix = T("crash_fix")
+        ui.text_block(surf, fix, (tx, qy + 46), 14, W - tx - x, (230, 240, 255))
         ui.text(surf, T("crash_stop_code", code=code), (tx, qy + 100), 14, (255, 255, 255), True)

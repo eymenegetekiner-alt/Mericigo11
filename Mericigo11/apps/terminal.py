@@ -50,7 +50,7 @@ class TerminalApp(App):
         if not cmd:
             return
         if cmd == "help":
-            for c in ("help", "dir", "cls", "echo", "cd", "type", "start", "date", "time", "ver", "whoami", "shutdown", "exit"):
+            for c in ("help", "dir", "cls", "echo", "cd", "type", "start", "date", "time", "ver", "whoami", "shutdown", "bluescreen", "exit"):
                 self.out(f"  {c.upper():10s} {T('term_h_' + c)}")
         elif cmd == "dir":
             self.out(" " + T("term_dir_of", path=f"C:\\Users\\{self.shell.user.get('name')}\\{self.cwd}"))
@@ -105,6 +105,8 @@ class TerminalApp(App):
             self.out("Mericigo 11 [" + T("term_version") + "]")
         elif cmd == "whoami":
             self.out("mericigo-pc\\" + self.shell.user.get("name", "user").lower())
+        elif cmd == "bluescreen":
+            self.bluescreen(arg)
         elif cmd == "shutdown":
             a = arg.lower()
             if "/r" in a:
@@ -122,6 +124,34 @@ class TerminalApp(App):
         else:
             self.out(T("term_unknown", cmd=parts[0]), (255, 120, 120))
         self.out()
+
+    def bluescreen(self, arg):
+        """bluescreen /r <how many> /t <seconds>   |   bluescreen /a (cancel)"""
+        parts = arg.lower().replace("/r", " /r ").replace("/t", " /t ").replace("/a", " /a ").split()
+        if "/a" in parts:
+            if self.shell.bsod_plan:
+                self.shell.cancel_bsod()
+                self.out(T("term_bsod_cancel"), (120, 220, 120))
+            else:
+                self.out(T("term_bsod_none"))
+            return
+        count, secs = 1, 0
+        try:
+            i = 0
+            while i < len(parts):
+                if parts[i] == "/r":
+                    count = int(parts[i + 1]); i += 2
+                elif parts[i] == "/t":
+                    secs = int(parts[i + 1]); i += 2
+                else:
+                    raise ValueError(parts[i])
+            if not (1 <= count <= 20 and 0 <= secs <= 3600):
+                raise ValueError("range")
+        except (ValueError, IndexError):
+            self.out(T("term_bsod_usage"), (255, 200, 100))
+            return
+        self.shell.schedule_bsod(count, secs)
+        self.out(T("term_bsod_scheduled", n=count, t=secs), (255, 200, 100))
 
     def update(self, dt):
         if self.pending:

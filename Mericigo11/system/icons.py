@@ -8,7 +8,7 @@ COLORS = {
     "clock": (20, 110, 190), "calendar": (0, 140, 110), "music": (215, 50, 110),
     "snake": (60, 160, 60), "minesweeper": (110, 120, 135), "tictactoe": (140, 70, 200),
     "taskmgr": (30, 130, 90), "terminal": (30, 30, 36), "weather": (30, 150, 230),
-    "installer": (0, 100, 180),
+    "installer": (0, 100, 180), "antivirus": (16, 120, 70),
 }
 
 _cache = {}
@@ -138,6 +138,10 @@ def _glyph(g, app_id, s, bg):
         pygame.draw.line(g, W_, P(24, 7), P(24, 22), L(3))
         pygame.draw.polygon(g, W_, [P(17, 16), P(31, 16), P(24, 24)])
         pygame.draw.line(g, bg, P(10, 28), P(38, 28), L(1.5))
+    elif app_id == "antivirus":
+        pts = [P(24, 8), P(37, 13), P(36, 26), P(24, 40), P(12, 26), P(11, 13)]
+        pygame.draw.polygon(g, W_, pts)
+        pygame.draw.lines(g, bg, False, [P(18, 24), P(22.5, 29), P(31, 19)], L(3))
     elif app_id.startswith("v:"):
         # fake virus: a skull
         pygame.draw.circle(g, W_, P(24, 21), int(12 * u))
