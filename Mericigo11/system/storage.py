@@ -1,69 +1,150 @@
-"""Saving and loading everything as JSON (mericigo_data.json)."""
+"""Saving and loading everything in data.dll.
+
+data.dll is NOT a real DLL: it is Mericigo's own data format.
+    header "MRCGDATA" + version byte + CRC32 of the payload + payload
+    payload = zlib-compressed settings, XOR-scrambled with a key,
+so opening it in Notepad only shows unreadable bytes."""
 import hashlib
 import json
 import os
+import secrets
+import struct
+import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DATA_FILE = os.path.join(ROOT, "mericigo_data.json")
+DATA_FILE = os.path.join(ROOT, "data.dll")
+TMP_FILE = DATA_FILE + ".tmp"
+LEGACY_FILES = [os.path.join(ROOT, n) for n in ("mericigo_data.json", "mericigo_data.json.tmp", "mericigo_data.json.bak")]
+
+MAGIC = b"MRCGDATA"
+VERSION = 1
+_KEY = hashlib.sha256(b"Mericigo 11 :: data.dll").digest()
 
 FOLDERS = ["Desktop", "Documents", "Downloads"]
+
+
+class DamagedError(Exception):
+    """data.dll exists but can't be read."""
 
 
 def default_data():
     return {
         "setup_done": False,
-        "user": {"name": "", "pw": "", "avatar": 0},
-        "lang": "tr",
+        "user": {"name": "", "pw": "", "salt": "", "avatar": 0},
+        "lang": "en",
         "region": "TR",
         "theme": "light",
         "wallpaper": 0,
+        "start_fullscreen": False,
         "installed": [],
-        "fs": {
-            "Desktop": [],
-            "Documents": [
-                {"name": "readme.txt", "type": "txt", "content": ""},
-            ],
-            "Downloads": [],
-        },
+        "fs": {"Desktop": [], "Documents": [], "Downloads": []},
         "icon_pos": {},
         "calendar": {},
         "highscores": {},
     }
 
 
-def hash_pw(pw):
-    return hashlib.sha256(("mericigo11:" + pw).encode("utf-8")).hexdigest()
+# ---------------- passwords
+def new_salt():
+    return secrets.token_hex(16)
 
 
-def load():
-    d = default_data()
-    if os.path.exists(DATA_FILE):
-        try:
-            with open(DATA_FILE, "r", encoding="utf-8") as f:
-                saved = json.load(f)
-            for k, v in saved.items():
-                d[k] = v
-            for folder in FOLDERS:
-                d["fs"].setdefault(folder, [])
-        except Exception:
-            # Corrupt file: keep a backup and start fresh
-            try:
-                os.replace(DATA_FILE, DATA_FILE + ".bak")
-            except Exception:
-                pass
+def hash_pw(pw, salt):
+    """Salted SHA-256 (stretched); the plain password is never stored."""
+    h = (salt + ":" + pw).encode("utf-8")
+    for _ in range(5000):
+        h = hashlib.sha256(salt.encode("utf-8") + h).digest()
+    return h.hex()
+
+
+def set_password(d, pw):
+    salt = new_salt()
+    d["user"]["salt"] = salt
+    d["user"]["pw"] = hash_pw(pw, salt)
+
+
+def check_password(d, pw):
+    u = d.get("user", {})
+    return bool(u.get("salt")) and secrets.compare_digest(hash_pw(pw, u["salt"]), u.get("pw", ""))
+
+
+# ---------------- data.dll encoding
+def _xor(data):
+    k = _KEY
+    n = len(k)
+    return bytes(b ^ k[i % n] for i, b in enumerate(data))
+
+
+def encode(d):
+    raw = json.dumps(d, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    payload = _xor(zlib.compress(raw, 9))
+    return MAGIC + bytes([VERSION]) + struct.pack("<I", zlib.crc32(payload) & 0xFFFFFFFF) + payload
+
+
+def decode(blob):
+    if len(blob) < 13 or blob[:8] != MAGIC or blob[8] != VERSION:
+        raise DamagedError("bad header")
+    crc = struct.unpack("<I", blob[9:13])[0]
+    payload = blob[13:]
+    if zlib.crc32(payload) & 0xFFFFFFFF != crc:
+        raise DamagedError("checksum mismatch")
+    try:
+        d = json.loads(zlib.decompress(_xor(payload)).decode("utf-8"))
+    except Exception as e:
+        raise DamagedError(str(e))
+    if not isinstance(d, dict) or not isinstance(d.get("user"), dict) or not isinstance(d.get("fs"), dict):
+        raise DamagedError("missing fields")
     return d
 
 
+def exists():
+    return os.path.exists(DATA_FILE)
+
+
+def remove_legacy():
+    """The old JSON save file is no longer used: delete it (no migration)."""
+    for f in LEGACY_FILES:
+        try:
+            if os.path.exists(f):
+                os.remove(f)
+        except OSError:
+            pass
+
+
+def load():
+    """Return (data, status): status is "new" (no data.dll), "ok" or "damaged"."""
+    d = default_data()
+    if not exists():
+        return d, "new"
+    try:
+        with open(DATA_FILE, "rb") as f:
+            saved = decode(f.read())
+    except (OSError, DamagedError):
+        return d, "damaged"
+    d.update(saved)
+    d["setup_done"] = True
+    for folder in FOLDERS:
+        d["fs"].setdefault(folder, [])
+    return d, "ok"
+
+
 def save(d):
-    tmp = DATA_FILE + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(d, f, ensure_ascii=False, indent=2)
-    os.replace(tmp, DATA_FILE)
+    """Write data.dll.tmp first, then swap it in, so a crash can't lose data."""
+    blob = encode(d)
+    with open(TMP_FILE, "wb") as f:
+        f.write(blob)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(TMP_FILE, DATA_FILE)
 
 
 def wipe():
-    if os.path.exists(DATA_FILE):
-        os.remove(DATA_FILE)
+    for f in (DATA_FILE, TMP_FILE):
+        try:
+            if os.path.exists(f):
+                os.remove(f)
+        except OSError:
+            pass
 
 
 # ---------------- virtual file system helpers

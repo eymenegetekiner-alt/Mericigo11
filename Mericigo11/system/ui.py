@@ -357,6 +357,25 @@ def button(surf, hits, rect, label, action, mouse, style="normal", size=14, enab
     return rect
 
 
+def toggle(surf, hits, rect, on, action, mouse, label_on="", label_off=""):
+    """Windows 11 style on/off switch. rect is the switch itself (about 44x22)."""
+    rect = pygame.Rect(rect)
+    hov = rect.collidepoint(mouse)
+    r = rect.h // 2
+    if on:
+        rrect(surf, C["accent_hover"] if hov else C["accent"], rect, r)
+        pygame.draw.circle(surf, C["accent_text"], (rect.right - r, rect.centery), r - 5)
+    else:
+        rrect(surf, C["hover"] if hov else C["panel"], rect, r)
+        rrect(surf, C["sub"], rect, r, 1)
+        pygame.draw.circle(surf, C["sub"], (rect.x + r, rect.centery), r - 6)
+    lbl = label_on if on else label_off
+    if lbl:
+        text(surf, lbl, (rect.x - 12, rect.centery), 13, anchor="midright")
+    hits.add(rect, action)
+    return rect
+
+
 # ---------------------------------------------------------------- text input
 class TextInput:
     def __init__(self, value="", password=False, maxlen=60, placeholder=""):

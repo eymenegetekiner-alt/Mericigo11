@@ -11,6 +11,10 @@ import traceback
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
+# Smooth (not blocky) scaling when the 1280x720 picture is stretched to the
+# monitor in fullscreen. Must be set before pygame creates the window.
+os.environ.setdefault("PYGAME_FORCE_SCALE", "photo")
+os.environ.setdefault("SDL_RENDER_SCALE_QUALITY", "1")
 
 import pygame  # noqa: E402
 
@@ -25,32 +29,21 @@ import apps  # noqa: E402
 class Shell:
     def __init__(self, headless=False):
         pygame.init()
-        try:
-            self.screen = pygame.display.set_mode((W, H), pygame.SCALED)
-        except pygame.error:
-            self.screen = pygame.display.set_mode((W, H))
-        pygame.display.set_caption("Mericigo 11")
-        try:
-            ic = pygame.Surface((32, 32), pygame.SRCALPHA)
-            ui.logo(ic, (16, 16), 28)
-            pygame.display.set_icon(ic)
-        except Exception:
-            pass
-        try:
-            pygame.key.start_text_input()
-            pygame.key.set_repeat(400, 35)
-        except Exception:
-            pass
+        storage.remove_legacy()
+        self.data, self.data_status = storage.load()
+        self.fullscreen = False
+        self.fs_hint_t = 0.0
+        self.apply_display(bool(self.data.get("start_fullscreen")))
         self.clock = pygame.time.Clock()
         self.running = True
-        self.data = storage.load()
-        lang.set_lang(self.data.get("lang", "tr"))
+        # before setup: the saved language, or English if nothing is saved
+        lang.set_lang(self.data.get("lang", "en") if self.data_status == "ok" else "en")
         ui.set_theme(self.data.get("theme", "light"))
+        self.lang_after_reset = None
         self.downloads = DownloadManager(self)
         self.desktop = None
         self.notifications = []
         self.screen_obj = None
-        self.fullscreen = False
         from system.boot import BootScreen
         self.goto(BootScreen(self, "boot"))
 
@@ -59,7 +52,21 @@ class Shell:
         self.screen_obj = scr
 
     def after_boot(self):
-        if self.data.get("setup_done"):
+        """data.dll missing -> setup, readable -> lock screen, unreadable -> error screen."""
+        if storage.exists():
+            self.data, self.data_status = storage.load()
+        else:
+            self.data, self.data_status = storage.default_data(), "new"
+        if self.data_status == "ok":
+            lang.set_lang(self.data.get("lang", "en"))
+        else:
+            # setup after a reset keeps the language that was saved; otherwise English
+            lang.set_lang(self.lang_after_reset or "en")
+        ui.set_theme(self.data.get("theme", "light"))
+        if self.data_status == "damaged":
+            from system.damaged import DamagedScreen
+            self.goto(DamagedScreen(self))
+        elif self.data_status == "ok":
             from system.lock import LockScreen
             self.goto(LockScreen(self))
         else:
@@ -67,6 +74,9 @@ class Shell:
             self.goto(SetupScreen(self))
 
     def save(self):
+        # data.dll is only created when setup finishes; never overwrite a damaged one
+        if not self.data.get("setup_done") or self.data_status == "damaged":
+            return
         try:
             storage.save(self.data)
         except Exception as e:
@@ -86,9 +96,11 @@ class Shell:
     def finish_setup(self, info):
         d = self.data
         d["setup_done"] = True
+        self.data_status = "ok"
         d["lang"] = info["lang"]
         d["region"] = info["region"]
-        d["user"] = {"name": info["name"], "pw": storage.hash_pw(info["pw"]), "avatar": info["avatar"]}
+        d["user"] = {"name": info["name"], "avatar": info["avatar"]}
+        storage.set_password(d, info["pw"])
         storage.files(d, "Documents")[:] = [
             {"name": T("readme_name"), "type": "txt", "content": T("readme_body", name=info["name"])}
         ]
@@ -96,7 +108,7 @@ class Shell:
         self.start_session()
 
     def check_password(self, pw):
-        return storage.hash_pw(pw) == self.user.get("pw")
+        return storage.check_password(self.data, pw)
 
     def start_session(self):
         from system.desktop import Desktop
@@ -127,13 +139,23 @@ class Shell:
         self.notifications = []
 
     def reset_pc(self):
+        """Settings / damaged screen: straight to the 1-minute reset screen."""
+        from system.reset import ResetScreen
+        self.goto(ResetScreen(self, "progress"))
+
+    def wipe_for_reset(self):
+        """Reset screen reached 100%: delete data.dll and leftovers, forget everything."""
+        self.lang_after_reset = lang.current()
         storage.wipe()
-        self.data = storage.default_data()
-        lang.set_lang("tr")
-        ui.set_theme("light")
+        storage.remove_legacy()
+        self.data, self.data_status = storage.default_data(), "new"
         self.end_session()
+
+    def after_reset(self):
+        """Short boot logo, then setup from the first step."""
+        ui.set_theme("light")
         from system.boot import BootScreen
-        self.goto(BootScreen(self, "reset"))
+        self.goto(BootScreen(self, "postreset"))
 
     # ------------------------------------------------------------ preferences
     def set_language(self, code):
@@ -219,27 +241,101 @@ class Shell:
             self.notify(T("crash_title"), T("crash_body", name=win.title), "settings")
 
     # ------------------------------------------------------------ loop
-    def toggle_fullscreen(self):
+    def _make_window(self, fullscreen):
+        """Create (or recreate) the window. SCALED keeps the logical size at
+        1280x720: in fullscreen SDL stretches it to the whole monitor, keeps
+        16:9 with black bars and maps mouse positions back to 1280x720."""
+        flags = pygame.SCALED | (pygame.FULLSCREEN if fullscreen else 0)
         try:
-            pygame.display.toggle_fullscreen()
-            self.fullscreen = not self.fullscreen
-        except Exception as e:
-            print("Fullscreen not available:", e)
+            return pygame.display.set_mode((W, H), flags)
+        except pygame.error:
+            pass
+        # Some drivers can't rebuild a SCALED renderer in place: restart the
+        # display subsystem and try again.
+        try:
+            pygame.display.quit()
+            pygame.display.init()
+            return pygame.display.set_mode((W, H), flags)
+        except pygame.error:
+            pass
+        return pygame.display.set_mode((W, H), pygame.FULLSCREEN if fullscreen else 0)
+
+    def apply_display(self, fullscreen):
+        self.screen = self._make_window(fullscreen)
+        try:
+            self.fullscreen = bool(pygame.display.is_fullscreen())
+        except Exception:
+            self.fullscreen = fullscreen
+        pygame.display.set_caption("Mericigo 11")
+        try:
+            ic = pygame.Surface((32, 32), pygame.SRCALPHA)
+            ui.logo(ic, (16, 16), 28)
+            pygame.display.set_icon(ic)
+        except Exception:
+            pass
+        try:
+            pygame.key.start_text_input()
+            pygame.key.set_repeat(400, 35)
+        except Exception:
+            pass
+        # mouse position may have jumped: let hover states refresh
+        try:
+            pygame.event.post(pygame.event.Event(pygame.MOUSEMOTION, pos=pygame.mouse.get_pos(), rel=(0, 0), buttons=(0, 0, 0)))
+        except Exception:
+            pass
+        if self.fullscreen:
+            self.fs_hint_t = 3.5
+
+    def set_fullscreen(self, on):
+        if bool(on) != self.fullscreen:
+            self.apply_display(bool(on))
+
+    def toggle_fullscreen(self):
+        self.set_fullscreen(not self.fullscreen)
+
+    def set_start_fullscreen(self, on):
+        self.data["start_fullscreen"] = bool(on)
+        self.save()
+
+    def monitor_size(self):
+        try:
+            return pygame.display.get_desktop_sizes()[0]
+        except Exception:
+            info = pygame.display.Info()
+            return (info.current_w, info.current_h)
+
+    def draw_fs_hint(self, surf):
+        if self.fs_hint_t <= 0 or not self.fullscreen:
+            return
+        a = min(1.0, self.fs_hint_t / 0.4)
+        msg = T("fs_hint")
+        w = ui.text_w(msg, 15) + 40
+        box = pygame.Surface((w, 44), pygame.SRCALPHA)
+        pygame.draw.rect(box, (20, 20, 24, 220), box.get_rect(), border_radius=22)
+        ui.text(box, msg, (w // 2, 22), 15, (255, 255, 255), anchor="center")
+        box.set_alpha(int(255 * a))
+        surf.blit(box, (W // 2 - w // 2, 24))
 
     def step(self, events, dt):
         for ev in events:
             if ev.type == pygame.QUIT:
                 self.running = False
                 continue
-            if ev.type == pygame.KEYDOWN and ev.key == pygame.K_F11:
-                self.toggle_fullscreen()
-                continue
+            if ev.type == pygame.KEYDOWN:
+                # F11 or Alt+Enter toggle fullscreen. Escape is left to the apps.
+                mods = getattr(ev, "mod", 0) or pygame.key.get_mods()
+                if ev.key == pygame.K_F11 or (ev.key in (pygame.K_RETURN, pygame.K_KP_ENTER) and mods & pygame.KMOD_ALT):
+                    self.toggle_fullscreen()
+                    continue
             self.screen_obj.handle(ev)
         self.downloads.update(dt)
         if self.desktop and self.screen_obj is not self.desktop:
             self.desktop.update(dt, background=True)
         self.screen_obj.update(dt)
         self.screen_obj.draw(self.screen)
+        if self.fs_hint_t > 0:
+            self.fs_hint_t -= dt
+            self.draw_fs_hint(self.screen)
 
     def run(self):
         while self.running:

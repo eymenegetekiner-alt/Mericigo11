@@ -37,7 +37,11 @@ STRINGS = {
 
         # ---- boot
         "restarting": "Yeniden başlatılıyor", "shutting_down": "Kapatılıyor",
-        "resetting": "Bu bilgisayar sıfırlanıyor",
+        "boot_reset_btn": "Sıfırla", "boot_reset_hint": "Sıfırlamak için R'ye bas",
+        "rst_title": "Bu bilgisayar sıfırlansın mı?",
+        "rst_body": "Tüm uygulamalar, dosyalar ve kullanıcı verileri silinecek.",
+        "rst_go": "Sıfırla", "rst_progress": "Bu bilgisayar sıfırlanıyor... {pct} tamamlandı",
+        "rst_dont_off": "Bilgisayarınızı kapatmayın",
 
         # ---- setup
         "setup_lang_title": "Dilinizi seçin", "setup_lang_sub": "Kurulum ve sistemin tamamı bu dilde olacak. Daha sonra Ayarlar'dan değiştirebilirsiniz.",
@@ -57,7 +61,7 @@ STRINGS = {
         "region_DE": "Almanya", "region_FR": "Fransa", "region_AZ": "Azerbaycan", "region_NL": "Hollanda",
         "region_JP": "Japonya",
         "readme_name": "beni_oku.txt",
-        "readme_body": "Mericigo 11'e hoş geldin, {name}!\n\n- Masaüstündeki Tarayıcı'yı aç ve yer imlerindeki download.app'e tıkla.\n- İstediğin uygulamayı indir (1 sn) ya da \"Tümünü İndir\"e bas (30 sn).\n- İndirilenler klasöründeki .exe dosyasına çift tıkla ve kurulumu tamamla.\n- Win+L veya Ctrl+L ile kilitle, F11 ile tam ekran yap.\n\nHer şey sanaldır: gerçek internete bağlanılmaz, gerçek .exe oluşturulmaz.",
+        "readme_body": "Mericigo 11'e hoş geldin, {name}!\n\n- Masaüstündeki Tarayıcı'yı aç ve yer imlerindeki download.app'e tıkla.\n- İstediğin uygulamayı indir (1 sn) ya da \"Tümünü İndir\"e bas (30 sn).\n- İndirilenler klasöründeki .exe dosyasına çift tıkla ve kurulumu tamamla.\n- Win+L veya Ctrl+L ile kilitle, F11 veya Alt+Enter ile tam ekran yap.\n\nHer şey sanaldır: gerçek internete bağlanılmaz, gerçek .exe oluşturulmaz.",
 
         # ---- lock
         "lock_hint": "Oturum açmak için tıklayın veya bir tuşa basın",
@@ -110,7 +114,7 @@ STRINGS = {
         "help_1": "Tarayıcı'daki download.app yer imine tıklayarak uygulama indirebilirsiniz. Tek uygulama 1 saniyede, tümü 30 saniyede iner.",
         "help_2": "İndirilenler klasöründeki .exe dosyasına çift tıklayın; kurulum sihirbazında İleri → Yükle → Son adımlarını izleyin.",
         "help_3": "Win+L veya Ctrl+L bilgisayarı kilitler. (Gerçek Windows, Win+L'yi kendisi yakalayabilir; o zaman Ctrl+L kullanın.)",
-        "help_4": "F11 tam ekranı açar/kapatır. Win tuşu Başlat menüsünü açar, Win+D masaüstünü gösterir.",
+        "help_4": "F11 veya Alt+Enter tam ekranı açar/kapatır (Ayarlar → Ekran ve Başlat menüsünde de var). Win tuşu Başlat menüsünü açar, Win+D masaüstünü gösterir.",
         "help_5": "Pencereleri başlık çubuğundan sürükleyin; ekranın üstüne bırakırsanız ekranı kaplar. Sağ alt köşeden boyutlandırabilirsiniz.",
         "help_6": "Masaüstü simgelerini sürükleyip taşıyabilir, çift tıklayarak açabilirsiniz. Sağ tık menüsünden yeni metin belgesi oluşturun.",
         "help_7": "Ayarlar'dan dil, duvar kâğıdı, açık/koyu tema, kullanıcı adı ve parola değiştirilebilir.",
@@ -155,6 +159,17 @@ STRINGS = {
         "set_display_lang": "Görüntüleme dili", "set_lang_sub": "Değişiklik hemen uygulanır.",
         "set_time": "Tarih ve saat",
 
+        "fs_hint": "Tam ekrandan çıkmak için F11 veya Alt+Enter tuşuna basın",
+        "power_fullscreen": "Tam ekran", "power_exit_fullscreen": "Tam ekrandan çık",
+        "set_fullscreen": "Tam ekran", "set_fullscreen_sub": "Mericigo 11 tüm monitörü kaplar (16:9, gerekirse siyah kenarlarla).",
+        "set_start_fs": "Tam ekranda başlat", "set_start_fs_sub": "Bir sonraki açılışta uygulanır.",
+        "set_fs_keys": "Kısayollar: F11 veya Alt+Enter. Esc tam ekrandan çıkmaz; uygulamalar kullanır.",
+        "set_monitor": "Monitör", "set_mode": "Görüntü modu", "mode_windowed": "Pencere", "mode_fullscreen": "Tam ekran",
+        "dmg_title": "Mericigo başlatılamadı - data.dll hasarlı",
+        "dmg_body": "Kayıtlı verileri içeren data.dll dosyası okunamıyor ya da bozulmuş.",
+        "dmg_note": "\"Bu bilgisayarı sıfırla\" data.dll dosyasını siler ve kurulumu yeniden başlatır. Kayıtlı tüm veriler kaybolur.",
+        "dmg_reset": "Bu bilgisayarı sıfırla", "dmg_shutdown": "Kapat",
+        "set_resolution": "Sistem çözünürlüğü", "sw_on": "Açık", "sw_off": "Kapalı",
         # ---- calculator
         "calc_error": "Geçersiz giriş",
 
@@ -254,7 +269,11 @@ STRINGS = {
         "btn_finish": "Finish",
 
         "restarting": "Restarting", "shutting_down": "Shutting down",
-        "resetting": "Resetting this PC",
+        "boot_reset_btn": "Reset", "boot_reset_hint": "Press R to reset",
+        "rst_title": "Reset this PC?",
+        "rst_body": "All apps, files and user data will be deleted.",
+        "rst_go": "Reset", "rst_progress": "Resetting this PC... {pct} complete",
+        "rst_dont_off": "Don't turn off your PC",
 
         "setup_lang_title": "Choose your language", "setup_lang_sub": "Setup and the whole system will use this language. You can change it later in Settings.",
         "setup_region_title": "Is this the right country or region?", "setup_region_sub": "Choose your region.",
@@ -273,7 +292,7 @@ STRINGS = {
         "region_DE": "Germany", "region_FR": "France", "region_AZ": "Azerbaijan", "region_NL": "Netherlands",
         "region_JP": "Japan",
         "readme_name": "readme.txt",
-        "readme_body": "Welcome to Mericigo 11, {name}!\n\n- Open the Browser on the desktop and click download.app in the bookmarks bar.\n- Download any app (1 s) or press \"Download All\" (30 s).\n- Double-click the .exe in the Downloads folder and finish the setup wizard.\n- Lock with Win+L or Ctrl+L, toggle fullscreen with F11.\n\nEverything is virtual: no real internet, no real .exe files.",
+        "readme_body": "Welcome to Mericigo 11, {name}!\n\n- Open the Browser on the desktop and click download.app in the bookmarks bar.\n- Download any app (1 s) or press \"Download All\" (30 s).\n- Double-click the .exe in the Downloads folder and finish the setup wizard.\n- Lock with Win+L or Ctrl+L, toggle fullscreen with F11 or Alt+Enter.\n\nEverything is virtual: no real internet, no real .exe files.",
 
         "lock_hint": "Click or press a key to sign in",
         "wrong_password": "The password is incorrect. Try again.", "welcome": "Welcome",
@@ -322,7 +341,7 @@ STRINGS = {
         "help_1": "Click the download.app bookmark in the Browser to get apps. One app takes 1 second, all of them 30 seconds.",
         "help_2": "Double-click the .exe in the Downloads folder and follow Next → Install → Finish in the setup wizard.",
         "help_3": "Win+L or Ctrl+L locks the PC. (Real Windows may catch Win+L itself; then use Ctrl+L.)",
-        "help_4": "F11 toggles fullscreen. The Win key opens Start, Win+D shows the desktop.",
+        "help_4": "F11 or Alt+Enter toggles fullscreen (also in Settings → Display and the Start menu). The Win key opens Start, Win+D shows the desktop.",
         "help_5": "Drag windows by the title bar; drop at the top edge to maximize. Resize from the bottom-right corner.",
         "help_6": "Drag desktop icons to move them, double-click to open. Right-click to create a new text document.",
         "help_7": "Settings lets you change the language, wallpaper, light/dark theme, user name and password.",
@@ -364,6 +383,17 @@ STRINGS = {
         "set_display_lang": "Display language", "set_lang_sub": "The change applies immediately.",
         "set_time": "Date & time",
 
+        "fs_hint": "Press F11 or Alt+Enter to exit fullscreen",
+        "power_fullscreen": "Fullscreen", "power_exit_fullscreen": "Exit fullscreen",
+        "set_fullscreen": "Fullscreen", "set_fullscreen_sub": "Mericigo 11 fills the whole monitor (16:9, black bars if needed).",
+        "set_start_fs": "Start in fullscreen", "set_start_fs_sub": "Applied the next time Mericigo 11 starts.",
+        "set_fs_keys": "Shortcuts: F11 or Alt+Enter. Esc does not leave fullscreen; apps use it.",
+        "set_monitor": "Monitor", "set_mode": "Display mode", "mode_windowed": "Windowed", "mode_fullscreen": "Fullscreen",
+        "dmg_title": "Mericigo could not start - data.dll is damaged",
+        "dmg_body": "The data.dll file that holds your saved data can't be read or is corrupted.",
+        "dmg_note": "\"Reset this PC\" deletes data.dll and starts setup again. All saved data will be lost.",
+        "dmg_reset": "Reset this PC", "dmg_shutdown": "Shut down",
+        "set_resolution": "System resolution", "sw_on": "On", "sw_off": "Off",
         "calc_error": "Invalid input",
 
         "np_untitled": "Untitled", "np_new": "New", "np_open": "Open", "np_save": "Save", "np_saveas": "Save as",

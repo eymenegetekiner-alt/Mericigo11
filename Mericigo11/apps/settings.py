@@ -6,7 +6,7 @@ import lang
 import apps as registry
 from system import ui, icons, storage, wallpaper
 
-PAGES = ["system", "personal", "apps", "accounts", "language"]
+PAGES = ["system", "display", "personal", "apps", "accounts", "language"]
 
 
 class SettingsApp(App):
@@ -67,7 +67,7 @@ class SettingsApp(App):
         if self.new_pw.value != self.new_pw2.value:
             self.msg = (T("err_pw_mismatch"), False)
             return
-        self.shell.data["user"]["pw"] = storage.hash_pw(self.new_pw.value)
+        storage.set_password(self.shell.data, self.new_pw.value)
         self.shell.save()
         for i in (self.cur_pw, self.new_pw, self.new_pw2):
             i.set("")
@@ -86,7 +86,7 @@ class SettingsApp(App):
         ui.avatar(s, (36, 40), 22, self.shell.avatar_color(), self.shell.user["name"])
         ui.text(s, self.shell.user["name"], (68, 30), 14, bold=True, maxw=150)
         ui.text(s, T("local_account"), (68, 50), 11, C["sub"])
-        glyphs = {"system": "settings", "personal": "paint", "apps": "installer", "accounts": "browser", "language": "clock"}
+        glyphs = {"system": "settings", "display": "taskmgr", "personal": "paint", "apps": "installer", "accounts": "browser", "language": "clock"}
         for i, p in enumerate(PAGES):
             r = pygame.Rect(10, 84 + i * 40, 210, 36)
             sel = p == self.page
@@ -132,7 +132,7 @@ class SettingsApp(App):
         ui.text(s, T("set_specs"), (r.x + 100, r.y + 78), 13, C["sub"])
         y = r.bottom + 14
         for key, val in (("set_storage", T("set_storage_val", n=sum(len(v) for v in self.shell.data["fs"].values()))),
-                         ("set_display", "1280 × 720  •  F11"),
+                         ("set_display", "1280 × 720  •  " + (T("mode_fullscreen") if self.shell.fullscreen else T("mode_windowed"))),
                          ("set_region", T("region_" + self.shell.data.get("region", "TR")))):
             rr = self.card(s, x, y, cw, 52)
             ui.text(s, T(key), (rr.x + 18, rr.centery), 14, anchor="midleft")
@@ -145,6 +145,47 @@ class SettingsApp(App):
         ui.text(s, T("set_reset"), (rr.x + 18, rr.y + 16), 14)
         ui.text(s, T("set_reset_sub"), (rr.x + 18, rr.y + 40), 12, C["sub"], maxw=cw - 200)
         self.button(s, (rr.right - 150, rr.centery - 17, 134, 34), T("set_reset_btn"), lambda: setattr(self, "confirm_reset", True))
+
+    def page_display(self, s, x, y, cw):
+        C = ui.C
+        mw, mh = self.shell.monitor_size()
+        full = self.shell.fullscreen
+        # monitor preview: the 16:9 picture inside the monitor, black bars if needed
+        r = self.card(s, x, y, cw, 150)
+        scr = pygame.Rect(r.x + 24, r.y + 18, 170, int(170 * mh / max(1, mw)))
+        if scr.h > 106:
+            scr.h = 106
+            scr.w = int(106 * mw / max(1, mh))
+        pygame.draw.rect(s, (20, 20, 22), scr.inflate(8, 8), border_radius=6)
+        pygame.draw.rect(s, (0, 0, 0), scr)
+        if full:
+            k = min(scr.w / 16, scr.h / 9)
+            pic = pygame.Rect(0, 0, int(16 * k), int(9 * k))
+        else:
+            pic = pygame.Rect(0, 0, int(scr.w * min(1, 1280 / max(1, mw))), int(scr.w * min(1, 1280 / max(1, mw)) * 9 / 16))
+        pic.center = scr.center
+        s.blit(wallpaper.thumb(self.shell.data.get("wallpaper", 0), pic.size), pic)
+        pygame.draw.rect(s, (60, 60, 64), (scr.centerx - 18, scr.bottom + 4, 36, 8))
+        tx = scr.right + 34
+        rows = ((T("set_monitor"), f"{mw} × {mh}"), (T("set_resolution"), "1280 × 720 (16:9)"),
+                (T("set_mode"), T("mode_fullscreen") if full else T("mode_windowed")))
+        for i, (k_, v) in enumerate(rows):
+            ui.text(s, k_, (tx, r.y + 30 + i * 34), 13, C["sub"])
+            ui.text(s, v, (r.right - 20, r.y + 30 + i * 34), 13, bold=True, anchor="topright")
+        y = r.bottom + 14
+        for title, sub, on, fn in (
+                (T("set_fullscreen"), T("set_fullscreen_sub"), full, self.shell.toggle_fullscreen),
+                (T("set_start_fs"), T("set_start_fs_sub"), bool(self.shell.data.get("start_fullscreen")),
+                 lambda: self.shell.set_start_fullscreen(not self.shell.data.get("start_fullscreen")))):
+            rr = self.card(s, x, y, cw, 64)
+            ui.text(s, title, (rr.x + 18, rr.y + 14), 14)
+            ui.text(s, sub, (rr.x + 18, rr.y + 38), 12, C["sub"], maxw=cw - 200)
+            sw = pygame.Rect(rr.right - 64, rr.centery - 11, 46, 22)
+            ui.toggle(s, self.hits, sw, on, fn, self.mouse,
+                      T("sw_on"), T("sw_off"))
+            self.hits.add(rr, fn)
+            y += 72
+        ui.text_block(s, T("set_fs_keys"), (x, y + 4), 12, cw, C["sub"])
 
     def page_personal(self, s, x, y, cw):
         C = ui.C

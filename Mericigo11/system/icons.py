@@ -298,6 +298,18 @@ def draw_glyph_line(surf, kind, rect, color, width=1):
         pygame.draw.rect(surf, color, (cx - 7, cy - 6, 3, 12))
     elif kind == "check":
         pygame.draw.lines(surf, color, False, [(cx - 6, cy), (cx - 2, cy + 4), (cx + 6, cy - 5)], 2)
+    elif kind in ("fullscreen", "exitfs"):
+        d = 7
+        L = 4
+        for sx, sy in ((-1, -1), (1, -1), (-1, 1), (1, 1)):
+            px, py = cx + sx * d, cy + sy * d
+            if kind == "fullscreen":   # corners pointing outwards
+                pygame.draw.line(surf, color, (px, py), (px - sx * L, py), 2)
+                pygame.draw.line(surf, color, (px, py), (px, py - sy * L), 2)
+            else:                      # corners pointing inwards
+                qx, qy = cx + sx * 3, cy + sy * 3
+                pygame.draw.line(surf, color, (qx, qy), (qx + sx * L, qy), 2)
+                pygame.draw.line(surf, color, (qx, qy), (qx, qy + sy * L), 2)
     elif kind == "star":
         pts = []
         for i in range(10):
