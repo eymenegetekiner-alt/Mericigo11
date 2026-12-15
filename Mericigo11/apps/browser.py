@@ -12,7 +12,8 @@ HOME = "mericigo://home"
 DL = "download.app"
 NEWS = "news.mericigo"
 HELP = "help.mericigo"
-KNOWN = {HOME, DL, NEWS, HELP}
+VS = "virus.store"
+KNOWN = {HOME, DL, NEWS, HELP, VS}
 
 
 class BrowserApp(App):
@@ -76,7 +77,7 @@ class BrowserApp(App):
             return url[6:]
         if url.startswith("search?q="):
             return HOME + "/search?q=" + url[9:]
-        if url in (DL, NEWS, HELP):
+        if url in (DL, NEWS, HELP, VS):
             return "https://" + url
         return url
 
@@ -99,6 +100,8 @@ class BrowserApp(App):
             return T("page_home")
         if u == DL:
             return "download.app"
+        if u == VS:
+            return T("page_virus")
         if u == NEWS:
             return T("page_news")
         if u == HELP:
@@ -160,13 +163,16 @@ class BrowserApp(App):
         pygame.draw.rect(s, C["panel"], bb)
         pygame.draw.line(s, C["border"], (0, bb.bottom - 1), (w, bb.bottom - 1))
         x = 10
-        for label, url, glyph in (("download.app", DL, "download"), (T("bm_home"), HOME, "home"),
+        for label, url, glyph in (("download.app", DL, "download"), (T("bm_virus"), VS, "skull"), (T("bm_home"), HOME, "home"),
                                   (T("bm_news"), NEWS, "star"), (T("bm_help"), HELP, "search")):
             tw = ui.text_w(label, 12) + 34
             r = pygame.Rect(x, bb.y + 3, tw, 24)
             if r.collidepoint(self.mouse):
                 ui.rrect(s, C["hover"], r, 4)
-            icons.draw_glyph_line(s, glyph, (r.x + 4, r.y + 2, 20, 20), C["accent"] if url == DL else C["sub"])
+            if glyph == "skull":
+                icons.skull(s, (r.x + 14, r.y + 13), 12, (200, 30, 40))
+            else:
+                icons.draw_glyph_line(s, glyph, (r.x + 4, r.y + 2, 20, 20), C["accent"] if url == DL else C["sub"])
             ui.text(s, label, (r.x + 26, r.centery), 12, anchor="midleft")
             self.hits.add(r, lambda u=url: self.navigate(u))
             x += tw + 6
@@ -190,6 +196,8 @@ class BrowserApp(App):
                 self.content_h = self.page_news(s)
             elif u == HELP:
                 self.content_h = self.page_help(s)
+            elif u == VS:
+                self.content_h = self.page_virus(s)
             elif u.startswith("search?q="):
                 self.content_h = self.page_search(s, u[9:])
             else:
@@ -395,3 +403,89 @@ class BrowserApp(App):
         y = box.bottom + 30
         ui.text(s, T("dl_footer"), (a.centerx, y), 12, ui.C["sub"], anchor="midtop")
         return y + 40 - y0
+
+    # ------------------------------------------------------------ virus.store (fake viruses)
+    def page_virus(self, s):
+        from system import viruses as vz
+        a = self.area
+        dm = self.shell.downloads
+        y0 = a.y - self.scroll
+        s.fill((10, 8, 10), a)
+        red, dim = (220, 30, 40), (150, 120, 125)
+        # header
+        hdr = pygame.Rect(a.x, y0, a.w, 140)
+        for i in range(hdr.h):
+            pygame.draw.line(s, ui.mix((60, 0, 6), (12, 4, 6), i / hdr.h), (hdr.x, hdr.y + i), (hdr.right, hdr.y + i))
+        for i in range(0, hdr.h, 3):
+            pygame.draw.line(s, (0, 0, 0), (hdr.x, hdr.y + i), (hdr.right, hdr.y + i))
+        icons.skull(s, (hdr.x + 66, hdr.y + 72), 54, red)
+        ui.text(s, "virus.store", (hdr.x + 116, hdr.y + 36), 38, (255, 60, 60), True, mono=True)
+        ui.text(s, T("vs_tagline"), (hdr.x + 120, hdr.y + 90), 14, (220, 170, 170), mono=True)
+        y = hdr.bottom + 22
+        pad = 30
+        ui.text(s, T("vs_count", n=len(vz.ORDER)), (a.x + pad, y), 14, dim, mono=True)
+        if self.shell.data.get("reduce_flashing"):
+            ui.text(s, T("vs_reduce_on"), (a.right - pad, y), 13, (120, 200, 140), anchor="topright", mono=True)
+        y += 34
+        cw_avail = a.w - pad * 2
+        cols = max(1, min(4, cw_avail // 290))
+        gap = 14
+        card_w = (cw_avail - gap * (cols - 1)) // cols
+        card_h = 178
+        for i, vid in enumerate(vz.ORDER):
+            aid = "v:" + vid
+            cx = a.x + pad + (i % cols) * (card_w + gap)
+            cy = y + (i // cols) * (card_h + gap)
+            r = pygame.Rect(cx, cy, card_w, card_h)
+            hov = r.collidepoint(self.mouse) and self.area.collidepoint(self.mouse)
+            ui.rrect(s, (24, 14, 16), r, 8)
+            ui.rrect(s, red if hov else (70, 24, 28), r, 8, 1)
+            icons.draw_app(s, aid, (r.x + 14, r.y + 14), 50)
+            ui.text(s, vz.exe_name(vid), (r.x + 76, r.y + 16), 16, (240, 230, 230), True, mono=True, maxw=card_w - 90)
+            danger = vz.VIRUSES[vid][1]
+            ui.text(s, T("vs_danger"), (r.x + 76, r.y + 44), 11, dim)
+            dx = r.x + 76 + ui.text_w(T("vs_danger"), 11) + 14
+            for k in range(5):
+                icons.skull(s, (dx + k * 18, r.y + 51), 12, red if k < danger else (60, 40, 44))
+            ui.text_block(s, T("desc_" + aid), (r.x + 14, r.y + 80), 12, card_w - 28, (200, 180, 182), max_lines=3)
+            br = pygame.Rect(r.right - 136, r.bottom - 42, 122, 30)
+            job = dm.downloading(aid)
+            if job:
+                ui.rrect(s, (50, 20, 24), br, 5)
+                ui.rrect(s, red, (br.x, br.y, int(br.w * job.progress), br.h), 5)
+                ui.text(s, lang.pct(int(job.progress * 100)), br.center, 13, (255, 255, 255), True, "center")
+            elif dm.downloaded(aid):
+                bhov = br.collidepoint(self.mouse)
+                ui.rrect(s, (70, 30, 34) if bhov else (50, 20, 24), br, 5)
+                ui.rrect(s, red, br, 5, 1)
+                ui.text(s, T("exp_open"), br.center, 13, (255, 220, 220), anchor="center")
+                self.chit(br, lambda x=aid: self.shell.open_app("installer", app_id=x))
+            else:
+                bhov = br.collidepoint(self.mouse)
+                ui.rrect(s, (240, 50, 60) if bhov else red, br, 5)
+                ui.text(s, T("dl_btn_download"), br.center, 13, (255, 255, 255), True, "center")
+                self.chit(br, lambda x=aid: dm.start(x))
+            ui.text(s, "~ 1 s", (r.x + 14, r.bottom - 27), 11, dim, anchor="midleft")
+        rows = math.ceil(len(vz.ORDER) / cols)
+        y += rows * (card_h + gap) + 16
+        y = ui.text_block(s, T("vs_footer"), (a.x + pad, y), 12, cw_avail, (170, 140, 140)) + 30
+        # first visit: photosensitivity warning
+        if not self.shell.data.get("flash_warned"):
+            ui.rrect(s, (0, 0, 0, 170), a, 0)
+            self.hits.block(a)
+            box = pygame.Rect(0, 0, 480, 220)
+            box.center = (a.centerx, a.y + min(a.h, 420) // 2)
+            ui.rrect(s, (30, 18, 20), box, 10)
+            ui.rrect(s, red, box, 10, 2)
+            s.blit(icons.warning_icon(40), (box.x + 22, box.y + 22))
+            ui.text(s, T("vs_warn_title"), (box.x + 76, box.y + 32), 18, (255, 230, 230), True)
+            ui.text_block(s, T("vs_warn_body"), (box.x + 24, box.y + 78), 14, box.w - 48, (230, 205, 205))
+            ok = pygame.Rect(box.right - 124, box.bottom - 52, 104, 36)
+            ui.rrect(s, (240, 50, 60) if ok.collidepoint(self.mouse) else red, ok, 6)
+            ui.text(s, T("btn_ok"), ok.center, 15, (255, 255, 255), True, "center")
+            self.hits.add(ok, self.accept_warning)
+        return y - y0
+
+    def accept_warning(self):
+        self.shell.data["flash_warned"] = True
+        self.shell.save()

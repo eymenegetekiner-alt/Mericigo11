@@ -40,6 +40,10 @@ class Shell:
         lang.set_lang(self.data.get("lang", "en") if self.data_status == "ok" else "en")
         ui.set_theme(self.data.get("theme", "light"))
         self.lang_after_reset = None
+        from system.viruses import VirusManager, apply_renames
+        self.viruses = VirusManager(self)
+        apply_renames(self.data)
+        self.watch_t = 0.0
         self.downloads = DownloadManager(self)
         self.desktop = None
         self.notifications = []
@@ -63,9 +67,15 @@ class Shell:
             # setup after a reset keeps the language that was saved; otherwise English
             lang.set_lang(self.lang_after_reset or "en")
         ui.set_theme(self.data.get("theme", "light"))
+        from system.viruses import apply_renames
+        apply_renames(self.data)
         if self.data_status == "damaged":
             from system.damaged import DamagedScreen
             self.goto(DamagedScreen(self))
+        elif self.data_status == "ok" and self.data.get("infected"):
+            # a fake virus crashed Mericigo: crash screen on every start until a reset
+            from system.crash import CrashScreen
+            self.goto(CrashScreen(self, self.data["infected"]))
         elif self.data_status == "ok":
             from system.lock import LockScreen
             self.goto(LockScreen(self))
@@ -73,9 +83,13 @@ class Shell:
             from system.setup import SetupScreen
             self.goto(SetupScreen(self))
 
-    def save(self):
+    def save(self, create=False):
         # data.dll is only created when setup finishes; never overwrite a damaged one
         if not self.data.get("setup_done") or self.data_status == "damaged":
+            return
+        if not create and not storage.exists():
+            # data.dll was deleted while running: the user data is gone, don't write it back
+            self.data_lost()
             return
         try:
             storage.save(self.data)
@@ -104,7 +118,7 @@ class Shell:
         storage.files(d, "Documents")[:] = [
             {"name": T("readme_name"), "type": "txt", "content": T("readme_body", name=info["name"])}
         ]
-        self.save()
+        self.save(create=True)
         self.start_session()
 
     def check_password(self, pw):
@@ -133,7 +147,8 @@ class Shell:
         self.goto(BootScreen(self, "shutdown"))
 
     def end_session(self):
-        """Called by restart/shutdown animations: close every window."""
+        """Called by restart/shutdown animations: close every window, stop every effect."""
+        self.viruses.clear()
         self.desktop = None
         self.downloads = DownloadManager(self)
         self.notifications = []
@@ -149,7 +164,31 @@ class Shell:
         storage.wipe()
         storage.remove_legacy()
         self.data, self.data_status = storage.default_data(), "new"
+        import lang as _l
+        _l.OVERRIDES.clear()
         self.end_session()
+
+    def data_lost(self):
+        """data.dll disappeared while running (deleted by hand): delete all user data
+        from memory too, close everything and start setup again."""
+        if self.data_status != "ok":
+            return
+        self.lang_after_reset = lang.current()
+        storage.wipe()          # remove a leftover data.dll.tmp too
+        self.data, self.data_status = storage.default_data(), "new"
+        lang.OVERRIDES.clear()
+        self.end_session()
+        self.after_reset()
+
+    def virus_crash(self, vid):
+        """A fake GDI virus finished: Mericigo 'crashes' -> boot logo -> crash screen."""
+        self.data["infected"] = vid
+        self.save()
+        if self.data_status != "ok":
+            return
+        self.end_session()
+        from system.boot import BootScreen
+        self.goto(BootScreen(self, "crashboot"))
 
     def after_reset(self):
         """Short boot logo, then setup from the first step."""
@@ -203,7 +242,7 @@ class Shell:
     def open_app(self, aid, **kw):
         if not self.desktop:
             return None
-        if aid not in ("installer",) and not self.is_installed(aid):
+        if aid not in apps.SYSTEM_ONLY and not self.is_installed(aid):
             self.notify(T("not_installed_title"), T("not_installed_body", name=T("app_" + aid)), "browser")
             return None
         existing = self.desktop.wm.find_app(aid)
@@ -329,10 +368,20 @@ class Shell:
                     continue
             self.screen_obj.handle(ev)
         self.downloads.update(dt)
+        # watch for data.dll being deleted by hand while Mericigo runs
+        self.watch_t += dt
+        if self.watch_t >= 1.0:
+            self.watch_t = 0.0
+            if self.data_status == "ok" and self.data.get("setup_done") and not storage.exists():
+                from system.reset import ResetScreen
+                if not isinstance(self.screen_obj, ResetScreen):
+                    self.data_lost()
         if self.desktop and self.screen_obj is not self.desktop:
             self.desktop.update(dt, background=True)
         self.screen_obj.update(dt)
         self.screen_obj.draw(self.screen)
+        self.viruses.update(dt)
+        self.viruses.apply(self.screen)
         if self.fs_hint_t > 0:
             self.fs_hint_t -= dt
             self.draw_fs_hint(self.screen)

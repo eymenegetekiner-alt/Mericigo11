@@ -138,15 +138,34 @@ def _glyph(g, app_id, s, bg):
         pygame.draw.line(g, W_, P(24, 7), P(24, 22), L(3))
         pygame.draw.polygon(g, W_, [P(17, 16), P(31, 16), P(24, 24)])
         pygame.draw.line(g, bg, P(10, 28), P(38, 28), L(1.5))
+    elif app_id.startswith("v:"):
+        # fake virus: a skull
+        pygame.draw.circle(g, W_, P(24, 21), int(12 * u))
+        pygame.draw.rect(g, W_, (*P(17, 27), int(14 * u), int(10 * u)), border_radius=L(2))
+        for ex in (19.5, 28.5):
+            pygame.draw.circle(g, bg, P(ex, 21), int(3.6 * u))
+        pygame.draw.polygon(g, bg, [P(24, 25), P(22.3, 28.5), P(25.7, 28.5)])
+        for tx in (20, 24, 28):
+            pygame.draw.line(g, bg, P(tx, 31), P(tx, 37), L(1.4))
+    elif app_id == "error":
+        pygame.draw.circle(g, W_, P(24, 24), int(14 * u))
+        pygame.draw.line(g, bg, P(18, 18), P(30, 30), L(4))
+        pygame.draw.line(g, bg, P(30, 18), P(18, 30), L(4))
     else:
         pygame.draw.rect(g, W_, (*P(12, 12), int(24 * u), int(24 * u)), L(2), border_radius=L(3))
+
+
+VIRUS_COLORS = {"tunnel": (110, 0, 150), "melt": (190, 70, 0), "invert": (40, 40, 170), "glitch": (0, 140, 110),
+                "icons": (170, 20, 20), "shake": (150, 110, 0), "popup": (200, 40, 60), "rename": (90, 90, 100),
+                "locker": (120, 0, 0), "prank": (220, 120, 0), "cat": (210, 100, 150)}
 
 
 def app_icon(app_id, s):
     key = ("app", app_id, s)
     img = _cache.get(key)
     if img is None:
-        color = COLORS.get(app_id, (80, 80, 90))
+        color = COLORS.get(app_id) or (VIRUS_COLORS.get(app_id[2:], (130, 0, 0)) if app_id.startswith("v:") else None) \
+            or ((200, 30, 30) if app_id == "error" else (80, 80, 90))
         img = _tile(color, s).copy()
         _glyph(img, app_id, s, color)
         _cache[key] = img
@@ -317,3 +336,42 @@ def draw_glyph_line(surf, kind, rect, color, width=1):
             rr = 8 if i % 2 == 0 else 3.5
             pts.append((cx + math.cos(a) * rr, cy + math.sin(a) * rr))
         pygame.draw.polygon(surf, color, pts, 0 if width > 1 else 1)
+
+
+def warning_icon(s):
+    key = ("warning", s)
+    img = _cache.get(key)
+    if img is None:
+        img = pygame.Surface((s, s), pygame.SRCALPHA)
+        u = s / 32.0
+        pygame.draw.polygon(img, (255, 200, 0), [(16 * u, 2 * u), (31 * u, 29 * u), (1 * u, 29 * u)])
+        pygame.draw.polygon(img, (120, 80, 0), [(16 * u, 2 * u), (31 * u, 29 * u), (1 * u, 29 * u)], max(1, int(u)))
+        pygame.draw.rect(img, (20, 20, 20), (14.5 * u, 10 * u, 3 * u, 11 * u))
+        pygame.draw.rect(img, (20, 20, 20), (14.5 * u, 23 * u, 3 * u, 3 * u))
+        _cache[key] = img
+    return img
+
+
+def error_icon(s):
+    key = ("erroricon", s)
+    img = _cache.get(key)
+    if img is None:
+        img = pygame.Surface((s, s), pygame.SRCALPHA)
+        c = s // 2
+        pygame.draw.circle(img, (220, 30, 30), (c, c), c - 1)
+        pygame.draw.circle(img, (140, 0, 0), (c, c), c - 1, max(1, s // 24))
+        d = s // 4
+        pygame.draw.line(img, (255, 255, 255), (c - d, c - d), (c + d, c + d), max(2, s // 9))
+        pygame.draw.line(img, (255, 255, 255), (c + d, c - d), (c - d, c + d), max(2, s // 9))
+        _cache[key] = img
+    return img
+
+
+def skull(surf, center, size, color):
+    """Small skull used for danger levels on virus.store."""
+    x, y = center
+    r = size // 2
+    pygame.draw.circle(surf, color, (x, y - r // 4), r)
+    pygame.draw.rect(surf, color, (x - r * 2 // 3, y, r * 4 // 3, r * 2 // 3), border_radius=2)
+    for ex in (-r // 2.4, r // 2.4):
+        pygame.draw.circle(surf, (10, 10, 12), (int(x + ex), y - r // 4), max(1, r // 3))

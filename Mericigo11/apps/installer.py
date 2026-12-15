@@ -35,10 +35,16 @@ class InstallerApp(App):
         elif self.step == 3:
             self.finish()
 
+    @property
+    def is_virus(self):
+        return self.target.startswith("v:")
+
     def finish(self):
         target = self.target
         self.close()
-        if self.launch:
+        if self.is_virus:
+            self.shell.viruses.start(target[2:])     # fake virus: effect starts now
+        elif self.launch:
             self.shell.open_app(target)
 
     def update(self, dt):
@@ -47,7 +53,8 @@ class InstallerApp(App):
             if self.progress >= 1:
                 self.progress = 1
                 self.step = 3
-                self.shell.install(self.target)
+                if not self.is_virus:
+                    self.shell.install(self.target)
 
     def on_event(self, ev):
         if ev.type == pygame.KEYDOWN and ev.key in (pygame.K_RETURN, pygame.K_KP_ENTER) and self.step != 2:
@@ -59,8 +66,9 @@ class InstallerApp(App):
         name = T("app_" + self.target)
         # left banner
         banner = pygame.Rect(0, 0, 170, h - 60)
+        top, bot = ((90, 0, 10), (20, 0, 4)) if self.is_virus else ((0, 84, 166), (60, 160, 240))
         for y in range(banner.h):
-            pygame.draw.line(s, ui.mix((0, 84, 166), (60, 160, 240), y / banner.h), (0, y), (banner.w, y))
+            pygame.draw.line(s, ui.mix(top, bot, y / banner.h), (0, y), (banner.w, y))
         icons.draw_app(s, self.target, (banner.centerx, 60), 72, "midtop")
         ui.text(s, name, (banner.centerx, 150), 14, (255, 255, 255), True, "midtop", maxw=150)
         ui.text(s, "Mericigo Setup", (banner.centerx, banner.bottom - 30), 11, (210, 225, 245), anchor="center")
@@ -68,7 +76,9 @@ class InstallerApp(App):
         cw = w - x - 26
         if self.step == 0:
             y = ui.text_block(s, T("inst_welcome", name=name), (x, 28), 20, cw, C["text"], True, 28)
-            ui.text_block(s, T("inst_welcome_body", name=name), (x, y + 12), 13, cw, C["sub"])
+            y = ui.text_block(s, T("inst_welcome_body", name=name), (x, y + 12), 13, cw, C["sub"])
+            if self.is_virus:
+                ui.text_block(s, T("inst_virus_note"), (x, y + 14), 12, cw, C["danger"])
         elif self.step == 1:
             y = ui.text_block(s, T("inst_ready"), (x, 28), 20, cw, C["text"], True, 28)
             y = ui.text_block(s, T("inst_ready_body", name=name), (x, y + 12), 13, cw, C["sub"])
@@ -87,6 +97,9 @@ class InstallerApp(App):
             ui.rrect(s, C["border"], bar, 7)
             ui.rrect(s, C["accent"], (bar.x, bar.y, max(14, int(bar.w * self.progress)), bar.h), 7)
             ui.text(s, lang.pct(int(self.progress * 100)), (bar.right, bar.bottom + 8), 12, C["sub"], anchor="topright")
+        elif self.is_virus:
+            y = ui.text_block(s, T("inst_done", name=name), (x, 28), 20, cw, C["text"], True, 28)
+            ui.text_block(s, T("inst_virus_done", name=name), (x, y + 12), 13, cw, C["danger"])
         else:
             y = ui.text_block(s, T("inst_done", name=name), (x, 28), 20, cw, C["text"], True, 28)
             y = ui.text_block(s, T("inst_done_body", name=name), (x, y + 12), 13, cw, C["sub"])

@@ -17,12 +17,14 @@ class BootScreen:
         self.mode = mode
         self.t = 0.0
         # offer the reset only when there is something to reset
-        self.offer = mode in ("boot", "restart") and storage.exists()
+        self.offer = mode in ("boot", "restart", "crashboot") and storage.exists()
         logo_time = OFFER_TIME if self.offer else 2.2
         if mode == "boot":
             self.phases = [("black", 0.4), ("logo", logo_time)]
         elif mode == "restart":
             self.phases = [("msg", 2.2), ("black", 0.7), ("logo", logo_time)]
+        elif mode == "crashboot":       # a fake virus "crashed" Mericigo
+            self.phases = [("black", 1.0), ("logo", logo_time)]
         elif mode == "shutdown":
             self.phases = [("msg", 2.2), ("black", 0.8)]
         else:  # "postreset": short logo after a reset, then setup

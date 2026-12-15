@@ -216,6 +216,19 @@ class SettingsApp(App):
             pygame.draw.rect(s, C["accent"] if theme == name else C["border"], r, 3 if theme == name else 1, border_radius=8)
             ui.text(s, label, (r.centerx, r.bottom - 22), 13, (20, 20, 20) if name == "light" else (240, 240, 240), anchor="center")
             self.hits.add(r, lambda n=name: self.shell.set_theme(n))
+        # accessibility: reduce flashing (used by the fake viruses)
+        y += 140
+        on = bool(self.shell.data.get("reduce_flashing"))
+        rr = self.card(s, x, y, cw, 64)
+        ui.text(s, T("set_reduce_flash"), (rr.x + 18, rr.y + 14), 14)
+        ui.text(s, T("set_reduce_flash_sub"), (rr.x + 18, rr.y + 38), 12, C["sub"], maxw=cw - 200)
+        sw = pygame.Rect(rr.right - 64, rr.centery - 11, 46, 22)
+        ui.toggle(s, self.hits, sw, on, self.toggle_flash, self.mouse, T("sw_on"), T("sw_off"))
+        self.hits.add(rr, self.toggle_flash)
+
+    def toggle_flash(self):
+        self.shell.data["reduce_flashing"] = not self.shell.data.get("reduce_flashing")
+        self.shell.save()
 
     def page_apps(self, s, x, y, cw):
         C = ui.C

@@ -79,6 +79,9 @@ class DownloadManager:
         self.jobs = [j for j in self.jobs if not j.finished or self.clock - j.finished_at < 10]
 
     def exe_name(self, app_id):
+        if app_id.startswith("v:"):            # fake virus from virus.store
+            from system.viruses import exe_name
+            return exe_name(app_id[2:])
         return T("app_" + app_id).replace(" ", "") + ".exe"
 
     def _make_file(self, app_id):

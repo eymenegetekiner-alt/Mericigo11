@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 import secrets
+import stat
 import struct
 import zlib
 
@@ -36,6 +37,10 @@ def default_data():
         "theme": "light",
         "wallpaper": 0,
         "start_fullscreen": False,
+        "reduce_flashing": False,
+        "flash_warned": False,
+        "infected": None,
+        "renamed": {},
         "installed": [],
         "fs": {"Desktop": [], "Documents": [], "Downloads": []},
         "icon_pos": {},
@@ -101,14 +106,23 @@ def exists():
     return os.path.exists(DATA_FILE)
 
 
+def _delete(path):
+    """Delete a file, clearing the Windows read-only flag first if needed."""
+    try:
+        if os.path.exists(path):
+            try:
+                os.chmod(path, stat.S_IWRITE | stat.S_IREAD)
+            except OSError:
+                pass
+            os.remove(path)
+    except OSError as e:
+        print("Could not delete", path, e)
+
+
 def remove_legacy():
     """The old JSON save file is no longer used: delete it (no migration)."""
     for f in LEGACY_FILES:
-        try:
-            if os.path.exists(f):
-                os.remove(f)
-        except OSError:
-            pass
+        _delete(f)
 
 
 def load():
@@ -140,11 +154,7 @@ def save(d):
 
 def wipe():
     for f in (DATA_FILE, TMP_FILE):
-        try:
-            if os.path.exists(f):
-                os.remove(f)
-        except OSError:
-            pass
+        _delete(f)
 
 
 # ---------------- virtual file system helpers

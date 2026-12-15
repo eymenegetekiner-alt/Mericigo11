@@ -19,7 +19,10 @@ REGISTRY = {
     "taskmgr": ("apps.taskmgr", "TaskManagerApp"),
     "terminal": ("apps.terminal", "TerminalApp"),
     "weather": ("apps.weather", "WeatherApp"),
+    "errorbox": ("apps.errorbox", "ErrorBoxApp"),     # used by the fake Popup.exe virus
+    "joke": ("apps.joke", "JokeApp"),                 # used by the fake Prank.exe virus
 }
+SYSTEM_ONLY = ["installer", "errorbox", "joke"]
 
 PREINSTALLED = ["explorer", "browser", "settings"]
 DOWNLOADABLE = ["calculator", "notepad", "paint", "clock", "calendar", "music",
