@@ -18,6 +18,9 @@ class BootScreen:
         self.t = 0.0
         # offer the reset only when there is something to reset
         self.offer = mode in ("boot", "restart", "crashboot") and storage.exists()
+        self.no_loader = mode in ("boot", "restart", "crashboot") and bool(shell.data.get("mirload_missing"))
+        if self.no_loader:
+            self.offer = False      # no boot loader -> no logo; the error screen offers the reset
         logo_time = OFFER_TIME if self.offer else 2.2
         if mode == "boot":
             self.phases = [("black", 0.4), ("logo", logo_time)]
@@ -29,6 +32,8 @@ class BootScreen:
             self.phases = [("msg", 2.2), ("black", 0.8)]
         else:  # "postreset": short logo after a reset, then setup
             self.phases = [("black", 0.6), ("logo", 1.8)]
+        if self.no_loader:            # no boot loader: no logo, straight to the error screen
+            self.phases = [p for p in self.phases if p[0] != "logo"] + [("black", 1.2)]
         self.idx = 0
         self.ended = False
         self.hits = ui.Hits()

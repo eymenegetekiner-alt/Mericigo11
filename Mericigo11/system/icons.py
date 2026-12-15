@@ -8,7 +8,7 @@ COLORS = {
     "clock": (20, 110, 190), "calendar": (0, 140, 110), "music": (215, 50, 110),
     "snake": (60, 160, 60), "minesweeper": (110, 120, 135), "tictactoe": (140, 70, 200),
     "taskmgr": (30, 130, 90), "terminal": (30, 30, 36), "weather": (30, 150, 230),
-    "installer": (0, 100, 180), "antivirus": (16, 120, 70),
+    "installer": (0, 100, 180), "antivirus": (16, 120, 70), "badges": (200, 150, 20), "breakout": (60, 50, 120),
 }
 
 _cache = {}
@@ -138,6 +138,19 @@ def _glyph(g, app_id, s, bg):
         pygame.draw.line(g, W_, P(24, 7), P(24, 22), L(3))
         pygame.draw.polygon(g, W_, [P(17, 16), P(31, 16), P(24, 24)])
         pygame.draw.line(g, bg, P(10, 28), P(38, 28), L(1.5))
+    elif app_id == "badges":
+        pygame.draw.polygon(g, W_, [P(14, 10), P(34, 10), P(32, 22), P(24, 28), P(16, 22)])
+        pygame.draw.arc(g, W_, (*P(8, 11), int(8 * u), int(10 * u)), 1.5, 4.7, L(2.5))
+        pygame.draw.arc(g, W_, (*P(32, 11), int(8 * u), int(10 * u)), -1.6, 1.6, L(2.5))
+        pygame.draw.rect(g, W_, (*P(22, 27), int(4 * u), int(6 * u)))
+        pygame.draw.rect(g, W_, (*P(16, 33), int(16 * u), int(5 * u)), border_radius=L(1.5))
+    elif app_id == "breakout":
+        cols = [(255, 90, 90), (255, 200, 60), (90, 220, 120)]
+        for j in range(3):
+            for i in range(4):
+                pygame.draw.rect(g, cols[j], (*P(9 + i * 7.8, 10 + j * 5.5), int(6.6 * u), int(4.2 * u)), border_radius=L(1))
+        pygame.draw.circle(g, W_, P(27, 30), L(3))
+        pygame.draw.rect(g, W_, (*P(16, 36), int(16 * u), int(3.5 * u)), border_radius=L(1.5))
     elif app_id == "antivirus":
         pts = [P(24, 8), P(37, 13), P(36, 26), P(24, 40), P(12, 26), P(11, 13)]
         pygame.draw.polygon(g, W_, pts)
@@ -161,7 +174,8 @@ def _glyph(g, app_id, s, bg):
 
 VIRUS_COLORS = {"tunnel": (110, 0, 150), "melt": (190, 70, 0), "invert": (40, 40, 170), "glitch": (0, 140, 110),
                 "icons": (170, 20, 20), "shake": (150, 110, 0), "popup": (200, 40, 60), "rename": (90, 90, 100),
-                "locker": (120, 0, 0), "prank": (220, 120, 0), "cat": (210, 100, 150)}
+                "locker": (120, 0, 0), "prank": (220, 120, 0), "cat": (210, 100, 150),
+                "sallewin": (0, 90, 200)}
 
 
 def app_icon(app_id, s):

@@ -173,6 +173,8 @@ class SettingsApp(App):
             ui.text(s, k_, (tx, r.y + 30 + i * 34), 13, C["sub"])
             ui.text(s, v, (r.right - 20, r.y + 30 + i * 34), 13, bold=True, anchor="topright")
         y = r.bottom + 14
+        if getattr(self.shell, "kiosk", False):
+            return      # inside the virtual machine Mericigo is always fullscreen
         for title, sub, on, fn in (
                 (T("set_fullscreen"), T("set_fullscreen_sub"), full, self.shell.toggle_fullscreen),
                 (T("set_start_fs"), T("set_start_fs_sub"), bool(self.shell.data.get("start_fullscreen")),

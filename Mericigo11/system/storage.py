@@ -13,7 +13,31 @@ import struct
 import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DATA_FILE = os.path.join(ROOT, "data.dll")
+
+
+def _data_dir():
+    """MERICIGO_DATA_DIR (set by the bootable ISO: the VM's virtual disk) wins.
+    Otherwise data.dll lives next to main.py. If that folder is read-only (e.g. Mericigo is
+    started from the mounted Mericigo11.iso), use %APPDATA%\\Mericigo11 instead."""
+    env = os.environ.get("MERICIGO_DATA_DIR")
+    if env:
+        os.makedirs(env, exist_ok=True)
+        return env
+    probe = os.path.join(ROOT, ".mericigo_write_test")
+    try:
+        with open(probe, "w") as f:
+            f.write("ok")
+        os.remove(probe)
+        return ROOT
+    except OSError:
+        base = os.environ.get("APPDATA") or os.path.join(os.path.expanduser("~"), ".mericigo")
+        path = os.path.join(base, "Mericigo11")
+        os.makedirs(path, exist_ok=True)
+        return path
+
+
+DATA_DIR = _data_dir()
+DATA_FILE = os.path.join(DATA_DIR, "data.dll")
 TMP_FILE = DATA_FILE + ".tmp"
 LEGACY_FILES = [os.path.join(ROOT, n) for n in ("mericigo_data.json", "mericigo_data.json.tmp", "mericigo_data.json.bak")]
 
@@ -209,6 +233,8 @@ def delete_file(d, folder, name):
 
 
 def file_size(f):
+    if "size" in f and f.get("type") != "txt":
+        return f["size"]
     if f.get("type") == "exe":
         return f.get("size", 2_400_000)
     return len(f.get("content", "").encode("utf-8"))

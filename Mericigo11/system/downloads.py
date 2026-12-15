@@ -78,6 +78,10 @@ class DownloadManager:
         # forget old finished jobs
         self.jobs = [j for j in self.jobs if not j.finished or self.clock - j.finished_at < 10]
 
+    def give(self, app_id):
+        """Reward: put a file in Downloads straight away (no download needed)."""
+        self._make_file(app_id)
+
     def exe_name(self, app_id):
         if app_id.startswith("v:"):            # fake virus from virus.store
             from system.viruses import exe_name
@@ -93,3 +97,8 @@ class DownloadManager:
         size = 1_500_000 + (sum(ord(c) for c in app_id) * 7919) % 3_000_000
         storage.add_file(d, "Downloads", {"name": self.exe_name(app_id), "type": "exe", "app": app_id, "size": size})
         self.shell.save()
+        # badge: every game on download.app downloaded
+        from system import badges
+        got = {f.get("app") for f in storage.files(d, "Downloads")}
+        if all(g in got for g in badges.GAMES):
+            badges.unlock(self.shell, "allgames")

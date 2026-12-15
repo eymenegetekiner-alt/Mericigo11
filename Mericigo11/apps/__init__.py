@@ -20,6 +20,8 @@ REGISTRY = {
     "taskmgr": ("apps.taskmgr", "TaskManagerApp"),
     "terminal": ("apps.terminal", "TerminalApp"),
     "weather": ("apps.weather", "WeatherApp"),
+    "breakout": ("apps.breakout", "BreakoutApp"),     # reward of the "all games" badge
+    "badges": ("apps.badges", "BadgesApp"),
     "errorbox": ("apps.errorbox", "ErrorBoxApp"),     # used by the fake Popup.exe virus
     "joke": ("apps.joke", "JokeApp"),                 # used by the fake Prank.exe virus
     "avalert": ("apps.avalert", "AvAlertApp"),        # antivirus threat alert
@@ -27,9 +29,15 @@ REGISTRY = {
 }
 SYSTEM_ONLY = ["installer", "errorbox", "joke", "avalert", "smartscreen"]
 
-PREINSTALLED = ["explorer", "browser", "settings", "antivirus"]
+PREINSTALLED = ["explorer", "browser", "settings", "antivirus", "badges"]
 DOWNLOADABLE = ["calculator", "notepad", "paint", "clock", "calendar", "music",
                 "snake", "minesweeper", "tictactoe", "taskmgr", "terminal", "weather"]
+
+
+def downloadable():
+    """Apps on download.app. Tuğla Kırma appears after the "all games" badge."""
+    from system import badges
+    return DOWNLOADABLE + (["breakout"] if badges.has("allgames") else [])
 
 
 def create(aid, shell, **kw):

@@ -349,7 +349,7 @@ class BrowserApp(App):
         y = hdr.bottom + 26
         pad = 30
         ui.text(s, T("dl_all_apps"), (a.x + pad, y), 20, fg, True)
-        ui.text(s, T("dl_count", n=len(registry.DOWNLOADABLE)), (a.x + pad, y + 30), 13, ui.C["sub"])
+        ui.text(s, T("dl_count", n=len(registry.downloadable())), (a.x + pad, y + 30), 13, ui.C["sub"])
         y += 66
         # cards grid
         cw_avail = a.w - pad * 2
@@ -358,7 +358,7 @@ class BrowserApp(App):
         card_w = (cw_avail - gap * (cols - 1)) // cols
         card_h = 168
         card_bg = (248, 249, 252) if not ui.is_dark() else (40, 40, 44)
-        for i, aid in enumerate(registry.DOWNLOADABLE):
+        for i, aid in enumerate(registry.downloadable()):
             cx = a.x + pad + (i % cols) * (card_w + gap)
             cy = y + (i // cols) * (card_h + gap)
             r = pygame.Rect(cx, cy, card_w, card_h)
@@ -387,13 +387,13 @@ class BrowserApp(App):
             else:
                 self.cbtn(s, br, T("dl_btn_download"), lambda x=aid: dm.start(x), "accent", 13)
             ui.text(s, T("dl_time_one"), (r.x + 16, r.bottom - 28), 11, ui.C["sub"], anchor="midleft")
-        rows = math.ceil(len(registry.DOWNLOADABLE) / cols)
+        rows = math.ceil(len(registry.downloadable()) / cols)
         y += rows * (card_h + gap) + 20
         # download all
         box = pygame.Rect(a.x + pad, y, cw_avail, 110)
         ui.rrect(s, (236, 242, 255) if not ui.is_dark() else (34, 44, 66), box, 12)
         ui.text(s, T("dl_all_title"), (box.x + 24, box.y + 22), 20, fg, True)
-        ui.text_block(s, T("dl_all_body", n=len(registry.DOWNLOADABLE)), (box.x + 24, box.y + 56), 13, box.w - 300, ui.C["sub"])
+        ui.text_block(s, T("dl_all_body", n=len(registry.downloadable())), (box.x + 24, box.y + 56), 13, box.w - 300, ui.C["sub"])
         btn = pygame.Rect(box.right - 244, box.centery - 24, 220, 48)
         all_job = next((j for j in dm.active() if len(j.app_ids) > 1), None)
         if all_job:
@@ -401,7 +401,7 @@ class BrowserApp(App):
             ui.rrect(s, ui.C["accent"], (btn.x, btn.y, int(btn.w * all_job.progress), btn.h), 8)
             ui.text(s, f"{lang.pct(int(all_job.progress * 100))}  •  {T('dl_sec_left', sec=int(math.ceil(all_job.remaining)))}", btn.center, 14, fg, True, "center")
         else:
-            self.cbtn(s, btn, T("dl_btn_all"), lambda: dm.start_all(registry.DOWNLOADABLE), "accent", 16)
+            self.cbtn(s, btn, T("dl_btn_all"), lambda: dm.start_all(registry.downloadable()), "accent", 16)
         y = box.bottom + 30
         ui.text(s, T("dl_footer"), (a.centerx, y), 12, ui.C["sub"], anchor="midtop")
         return y + 40 - y0
@@ -425,7 +425,8 @@ class BrowserApp(App):
         ui.text(s, T("vs_tagline"), (hdr.x + 120, hdr.y + 90), 14, (220, 170, 170), mono=True)
         y = hdr.bottom + 22
         pad = 30
-        ui.text(s, T("vs_count", n=len(vz.ORDER)), (a.x + pad, y), 14, dim, mono=True)
+        order = vz.visible_order()
+        ui.text(s, T("vs_count", n=len(order)), (a.x + pad, y), 14, dim, mono=True)
         if self.shell.data.get("reduce_flashing"):
             ui.text(s, T("vs_reduce_on"), (a.right - pad, y), 13, (120, 200, 140), anchor="topright", mono=True)
         y += 34
@@ -434,7 +435,7 @@ class BrowserApp(App):
         gap = 14
         card_w = (cw_avail - gap * (cols - 1)) // cols
         card_h = 178
-        for i, vid in enumerate(vz.ORDER):
+        for i, vid in enumerate(order):
             aid = "v:" + vid
             cx = a.x + pad + (i % cols) * (card_w + gap)
             cy = y + (i // cols) * (card_h + gap)
@@ -469,7 +470,7 @@ class BrowserApp(App):
                 ui.text(s, T("dl_btn_download"), br.center, 13, (255, 255, 255), True, "center")
                 self.chit(br, lambda x=aid: dm.start(x))
             ui.text(s, "~ 1 s", (r.x + 14, r.bottom - 27), 11, dim, anchor="midleft")
-        rows = math.ceil(len(vz.ORDER) / cols)
+        rows = math.ceil(len(order) / cols)
         y += rows * (card_h + gap) + 16
         y = ui.text_block(s, T("vs_footer"), (a.x + pad, y), 12, cw_avail, (170, 140, 140)) + 30
         # first visit: photosensitivity warning

@@ -47,6 +47,8 @@ class CrashScreen:
             self.count = d["crash_count"]
             shell.save()
         self.auto_reset = vid != "cmd" and self.count >= 2
+        from system import badges
+        badges.unlock(shell, "bluescreen")     # rare badge: you got a blue screen
 
     def handle(self, ev):
         pass        # nothing to click: like a real crash screen, it restarts by itself

@@ -3,7 +3,7 @@ import time
 import pygame
 from apps.base import App
 from lang import T
-from system import ui, icons, storage
+from system import ui, icons, storage, sysdrive
 
 
 class ExplorerApp(App):
@@ -13,15 +13,20 @@ class ExplorerApp(App):
 
     def __init__(self, shell, folder="Downloads", **kw):
         super().__init__(shell)
-        self.folder = folder if folder in storage.FOLDERS else "Documents"
+        self.folder = folder if (folder in storage.FOLDERS or sysdrive.is_sys(folder)) else "Documents"
         self.selected = None
         self.last_click = (0, None)
         self.scroll = 0
         self.confirm = None
         self.history = [self.folder]
 
+    def folder_title(self):
+        if sysdrive.is_sys(self.folder):
+            return sysdrive.title(self.folder)
+        return T("folder_" + self.folder)
+
     def get_title(self):
-        return f"{T('folder_' + self.folder)} - {T('app_explorer')}"
+        return f"{self.folder_title()} - {T('app_explorer')}"
 
     def reopen(self, folder=None, **kw):
         if folder:
@@ -41,19 +46,50 @@ class ExplorerApp(App):
             self.selected = None
 
     def files(self):
+        if sysdrive.is_sys(self.folder):
+            return sysdrive.entries(self.shell, self.folder)
         return storage.files(self.shell.data, self.folder)
+
+    def find(self, name):
+        for f in self.files():
+            if f["name"] == name:
+                return f
+        return None
 
     def open_sel(self, name=None):
         name = name or self.selected
-        f = storage.find(self.shell.data, self.folder, name) if name else None
-        if f:
+        f = self.find(name) if name else None
+        if not f:
+            return
+        t = f.get("type")
+        if t == "dir":
+            self.go(f["path"])
+        elif t == "link":
+            self.go(f["target"])
+        elif t == "sysapp":
+            self.shell.open_app(f["app"])
+        elif t == "sysvirus":
+            self.shell.run_virus(f["app"][2:])
+        elif t == "sys":
+            self.shell.notify(T("app_explorer"), T("sys_file_open", name=f["name"]), "explorer")
+        else:
             self.shell.open_file(self.folder, f)
 
     def ask_delete(self):
         if self.selected:
+            f = self.find(self.selected)
+            if f and f.get("type") == "link":
+                return                      # the user's own folders can't be deleted
             self.confirm = self.selected
 
     def do_delete(self):
+        if self.confirm and sysdrive.is_sys(self.folder):
+            f = self.find(self.confirm)
+            self.confirm = None
+            self.selected = None
+            if f:
+                self.shell.delete_system_entry(f)
+            return
         if self.confirm:
             storage.delete_file(self.shell.data, self.folder, self.confirm)
             if self.folder == "Desktop":
@@ -63,6 +99,8 @@ class ExplorerApp(App):
         self.selected = None
 
     def new_txt(self):
+        if sysdrive.is_sys(self.folder):
+            return
         d = self.shell.data
         name = storage.unique_name(d, self.folder, T("new_txt_name"))
         storage.add_file(d, self.folder, {"name": name, "type": "txt", "content": ""})
@@ -118,7 +156,8 @@ class ExplorerApp(App):
         ab = pygame.Rect(x + 106, 9, w - x - 118, 30)
         ui.rrect(s, C["input"], ab, 5)
         ui.rrect(s, C["border"], ab, 5, 1)
-        ui.text(s, f"{T('this_pc')}  >  {T('folder_' + self.folder)}", (ab.x + 12, ab.centery), 13, anchor="midleft", maxw=ab.w - 20)
+        crumb = sysdrive.crumbs(self.folder) if sysdrive.is_sys(self.folder) else f"{T('this_pc')}  >  {T('folder_' + self.folder)}"
+        ui.text(s, crumb, (ab.x + 12, ab.centery), 13, anchor="midleft", maxw=ab.w - 20)
         # sidebar
         sb = pygame.Rect(0, 49, 190, h - 49 - 26)
         pygame.draw.rect(s, C["win"], sb)
@@ -134,6 +173,16 @@ class ExplorerApp(App):
             s.blit(icons.special_folder_icon(folder, 22), (r.x + 8, r.y + 6))
             ui.text(s, T("folder_" + folder), (r.x + 38, r.centery), 13, anchor="midleft")
             self.hits.add(r, lambda f=folder: self.go(f))
+        r = pygame.Rect(8, 84 + len(storage.FOLDERS) * 36 + 22, 174, 34)
+        ui.text(s, T("this_pc"), (16, r.y - 18), 12, C["sub"], bold=True)
+        if sysdrive.is_sys(self.folder):
+            ui.rrect(s, C["sel"], r, 5)
+        elif r.collidepoint(self.mouse):
+            ui.rrect(s, C["hover"], r, 5)
+        pygame.draw.rect(s, (110, 120, 135), (r.x + 9, r.y + 10, 20, 14), border_radius=3)
+        pygame.draw.rect(s, (60, 200, 120), (r.x + 12, r.y + 19, 5, 2))
+        ui.text(s, T("local_disk"), (r.x + 38, r.centery), 13, anchor="midleft")
+        self.hits.add(r, lambda: self.go(sysdrive.ROOT))
         # header row
         lx = sb.right + 1
         lw = w - lx
@@ -158,11 +207,19 @@ class ExplorerApp(App):
                 ui.rrect(s, C["sel"], r, 4)
             elif r.collidepoint(self.mouse) and area.collidepoint(self.mouse):
                 ui.rrect(s, C["hover"], r, 4)
-            s.blit(icons.file_icon(f, 24), (r.x + 8, r.y + 4))
+            ft = f.get("type")
+            if ft in ("dir", "link"):
+                s.blit(icons.special_folder_icon(f.get("target"), 24) if ft == "link" else icons.folder_icon(24), (r.x + 8, r.y + 4))
+            elif ft in ("sysapp", "sysvirus"):
+                icons.draw_app(s, f["app"], (r.x + 10, r.y + 6), 20)
+            else:
+                s.blit(icons.file_icon(f, 24), (r.x + 8, r.y + 4))
             ui.text(s, f["name"], (lx + 46, r.centery), 13, anchor="midleft", maxw=lw - 340)
-            typ = T("type_exe") if f.get("type") == "exe" else T("type_txt")
+            typ = {"exe": T("type_exe"), "dir": T("type_dir"), "link": T("type_dir"), "sys": T("type_sys"),
+                   "sysapp": T("type_app"), "sysvirus": T("type_app")}.get(ft, T("type_txt"))
             ui.text(s, typ, (lx + lw - 280, r.centery), 13, C["sub"], anchor="midleft")
-            ui.text(s, storage.fmt_size(storage.file_size(f)), (lx + lw - 110, r.centery), 13, C["sub"], anchor="midleft")
+            if ft not in ("dir", "link"):
+                ui.text(s, storage.fmt_size(storage.file_size(f)), (lx + lw - 110, r.centery), 13, C["sub"], anchor="midleft")
             if area.collidepoint(r.center) or area.colliderect(r):
                 self.hits.add(r.clip(area), lambda n=f["name"]: self.click_file(n))
             y += 34
@@ -177,8 +234,9 @@ class ExplorerApp(App):
             ui.text(s, T("exp_hint_exe"), (w - 12, h - 13), 12, C["sub"], anchor="midright")
         # confirm dialog
         if self.confirm:
-            box = self.modal_box(s, 380, 160)
+            box = self.modal_box(s, 440, 190)
             ui.text(s, T("delete_title"), (box.x + 20, box.y + 18), 16, bold=True)
-            ui.text_block(s, T("delete_body", name=self.confirm), (box.x + 20, box.y + 50), 13, box.w - 40, C["sub"])
+            warn = T("delete_sys_body", name=self.confirm) if sysdrive.is_sys(self.folder) else T("delete_body", name=self.confirm)
+            ui.text_block(s, warn, (box.x + 20, box.y + 50), 13, box.w - 40, C["danger"] if sysdrive.is_sys(self.folder) else C["sub"])
             self.button(s, (box.right - 220, box.bottom - 48, 100, 32), T("btn_yes"), self.do_delete, "accent")
             self.button(s, (box.right - 112, box.bottom - 48, 92, 32), T("btn_no"), lambda: setattr(self, "confirm", None))

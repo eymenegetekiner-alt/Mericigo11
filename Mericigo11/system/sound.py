@@ -2,6 +2,7 @@
 no audio device it silently does nothing."""
 import array
 import math
+import time
 import pygame
 
 _cache = {}
@@ -28,6 +29,24 @@ def _tone_pattern(beeps=3, freq=1046, on=0.11, off=0.09, volume=0.35):
             for _ in range(channels):
                 samples.append(0)
     return pygame.mixer.Sound(buffer=samples.tobytes())
+
+
+def chime():
+    """Achievement sound: three rising notes."""
+    PLAYED.append("chime")
+    try:
+        if "chime" not in _cache:
+            snds = [_tone_pattern(1, f, 0.12, 0.02, 0.3) for f in (784, 988, 1319)]
+            _cache["chime"] = snds
+        import threading
+
+        def play():
+            for s in _cache["chime"]:
+                s.play()
+                time.sleep(0.13)
+        threading.Thread(target=play, daemon=True).start()
+    except Exception:
+        pass
 
 
 def alarm():

@@ -493,10 +493,11 @@ class Desktop:
             ui.rrect(layer, ui.C["hover"], pr, 6)
         icons.draw_glyph_line(layer, "power", pr, ui.C["text"])
         hits.add(pr, lambda: setattr(self, "power_open", not self.power_open))
-        # fullscreen button next to the power button
+        # fullscreen button next to the power button (not inside the VM: always fullscreen there)
         full = self.shell.fullscreen
+        kiosk = getattr(self.shell, "kiosk", False)
         fs_label = T("power_exit_fullscreen") if full else T("power_fullscreen")
-        fr = pygame.Rect(pr.x - 48, pr.y, 40, 40)
+        fr = pygame.Rect(pr.x - 48, pr.y, 40, 40) if not kiosk else pygame.Rect(-100, -100, 1, 1)
         if fr.collidepoint(mouse):
             ui.rrect(layer, ui.C["hover"], fr, 6)
             tw = ui.text_w(fs_label, 12) + 16
@@ -504,10 +505,11 @@ class Desktop:
             ui.rrect(layer, ui.C["panel"], tip, 4)
             ui.rrect(layer, ui.C["border"], tip, 4, 1)
             ui.text(layer, fs_label, tip.center, 12, anchor="center")
-        icons.draw_glyph_line(layer, "exitfs" if full else "fullscreen", fr, ui.C["text"])
-        hits.add(fr, lambda: (self.close_menus(), self.shell.toggle_fullscreen()))
+        if not kiosk:
+            icons.draw_glyph_line(layer, "exitfs" if full else "fullscreen", fr, ui.C["text"])
+            hits.add(fr, lambda: (self.close_menus(), self.shell.toggle_fullscreen()))
         if self.power_open:
-            items = [("exitfs" if full else "fullscreen", fs_label, lambda: (self.close_menus(), self.shell.toggle_fullscreen())),
+            items = ([] if kiosk else [("exitfs" if full else "fullscreen", fs_label, lambda: (self.close_menus(), self.shell.toggle_fullscreen()))]) + [
                      ("lock", T("power_lock"), self.shell.lock),
                      ("power", T("power_shutdown"), self.shell.shutdown),
                      ("restart", T("power_restart"), self.shell.restart)]

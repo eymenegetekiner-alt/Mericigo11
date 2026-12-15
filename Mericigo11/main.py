@@ -30,10 +30,16 @@ class Shell:
     def __init__(self, headless=False):
         pygame.init()
         storage.remove_legacy()
+        from system import badges
+        badges.badge_dir()          # __badges__ exists from the first start
         self.data, self.data_status = storage.load()
         self.fullscreen = False
         self.fs_hint_t = 0.0
-        self.apply_display(bool(self.data.get("start_fullscreen")))
+        # bootable ISO (VirtualBox): always fullscreen; warn if nothing can be saved
+        self.kiosk = os.environ.get("MERICIGO_KIOSK") == "1"
+        self.no_persist = os.environ.get("MERICIGO_NO_PERSIST") == "1"
+        self.persist_warn_t = 14.0 if self.no_persist else 0.0
+        self.apply_display(self.kiosk or bool(self.data.get("start_fullscreen")))
         self.clock = pygame.time.Clock()
         self.running = True
         # before setup: the saved language, or English if nothing is saved
@@ -50,6 +56,8 @@ class Shell:
         self.downloads = DownloadManager(self)
         self.desktop = None
         self.notifications = []
+        self.pending_toasts = []       # shown when the desktop opens (e.g. a badge won on a blue screen)
+        self.sys_crash_t = 0.0
         self.screen_obj = None
         from system.boot import BootScreen
         self.goto(BootScreen(self, "boot"))
@@ -75,6 +83,10 @@ class Shell:
         if self.data_status == "damaged":
             from system.damaged import DamagedScreen
             self.goto(DamagedScreen(self))
+        elif self.data_status == "ok" and self.data.get("mirload_missing"):
+            # the boot loader was deleted: nothing starts until the PC is reset
+            from system.loader import LoaderMissingScreen
+            self.goto(LoaderMissingScreen(self))
         elif self.data_status == "ok" and self.data.get("infected"):
             # a fake virus crashed Mericigo: crash screen on every start until a reset
             from system.crash import CrashScreen
@@ -132,6 +144,10 @@ class Shell:
         if self.desktop is None:
             self.desktop = Desktop(self)
         self.goto(self.desktop)
+        for n in self.pending_toasts:
+            self.notifications.insert(0, n)
+            self.desktop.toast(n["title"], n["body"], n["icon"], n["action"])
+        self.pending_toasts = []
 
     def lock(self):
         if not self.data.get("setup_done"):
@@ -168,6 +184,7 @@ class Shell:
         storage.remove_legacy()
         self.data, self.data_status = storage.default_data(), "new"
         self.bsod_plan = None
+        self.sys_crash_t = 0.0
         import lang as _l
         _l.OVERRIDES.clear()
         self.end_session()
@@ -236,10 +253,13 @@ class Shell:
 
     # ------------------------------------------------------------ apps
     def installed_apps(self):
-        inst = [a for a in apps.DOWNLOADABLE if a in self.data.get("installed", [])]
-        return apps.PREINSTALLED + inst
+        removed = self.data.get("removed_apps", [])
+        inst = [a for a in apps.downloadable() if a in self.data.get("installed", [])]
+        return [a for a in apps.PREINSTALLED + inst if a not in removed]
 
     def is_installed(self, app_id):
+        if app_id in self.data.get("removed_apps", []):
+            return False          # deleted with the appdelete command
         return app_id in apps.PREINSTALLED or app_id in self.data.get("installed", [])
 
     def install(self, app_id):
@@ -298,6 +318,67 @@ class Shell:
         del self.notifications[30:]
         if self.desktop:
             self.desktop.toast(title, body, icon, action)
+        elif icon == "badges":
+            self.pending_toasts.append(self.notifications[0])
+
+    # ------------------------------------------------------------ C: drive, appdelete
+    def delete_system_entry(self, f):
+        """Delete something on the virtual C: drive (from File Explorer)."""
+        from system import sysdrive, badges
+        t = f.get("type")
+        if t == "sysapp":
+            self.remove_app(f["app"])
+            return
+        if t == "sysvirus":
+            self.av.remove_files(f["app"][2:])
+            self.save()
+            return
+        path = f["path"]
+        dl = sysdrive.deleted(self)
+        if path not in dl:
+            dl.append(path)
+        if path == sysdrive.MIRLOAD:
+            self.data["mirload_missing"] = True
+            self.notify(T("app_explorer"), T("mirload_deleted"), "explorer")
+        self.save()
+        if path in sysdrive.CRITICAL:
+            badges.unlock(self, "sysfiles")
+            self.sys_crash_t = 2.5          # Windows/System32 gone: blue screen in a moment
+
+    def remove_app(self, aid):
+        """appdelete: remove any app, even system apps (until the PC is reset)."""
+        if aid == "mirload":
+            from system import sysdrive
+            dl = sysdrive.deleted(self)
+            if sysdrive.MIRLOAD not in dl:
+                dl.append(sysdrive.MIRLOAD)
+            self.data["mirload_missing"] = True
+            self.save()
+            return True
+        if aid in apps.PREINSTALLED:
+            rem = self.data.setdefault("removed_apps", [])
+            if aid not in rem:
+                rem.append(aid)
+        elif aid in self.data.get("installed", []):
+            self.data["installed"].remove(aid)
+        else:
+            return False
+        self.data.get("icon_pos", {}).pop("app:" + aid, None)
+        if self.desktop:
+            for w in self.desktop.wm.find_app(aid):
+                self.desktop.wm.close(w)
+        self.save()
+        return True
+
+    def system_crash(self):
+        """Windows / System32 deleted: blue screen now, every start, until a reset."""
+        if self.data_status != "ok":
+            return
+        self.data["infected"] = "sysfiles"
+        self.save()
+        self.end_session()
+        from system.crash import CrashScreen
+        self.goto(CrashScreen(self, "sysfiles"))
 
     # ------------------------------------------------------------ fake viruses (free.hack)
     def install_virus(self, vid):
@@ -369,7 +450,7 @@ class Shell:
             pygame.event.post(pygame.event.Event(pygame.MOUSEMOTION, pos=pygame.mouse.get_pos(), rel=(0, 0), buttons=(0, 0, 0)))
         except Exception:
             pass
-        if self.fullscreen:
+        if self.fullscreen and not getattr(self, "kiosk", False):
             self.fs_hint_t = 3.5
 
     def set_fullscreen(self, on):
@@ -377,6 +458,8 @@ class Shell:
             self.apply_display(bool(on))
 
     def toggle_fullscreen(self):
+        if getattr(self, "kiosk", False):
+            return          # inside the virtual machine Mericigo is the whole screen
         self.set_fullscreen(not self.fullscreen)
 
     def set_start_fullscreen(self, on):
@@ -389,6 +472,16 @@ class Shell:
         except Exception:
             info = pygame.display.Info()
             return (info.current_w, info.current_h)
+
+    def draw_persist_warning(self, surf):
+        a = min(1.0, self.persist_warn_t / 0.5)
+        msg = T("nopersist_warn")
+        w = ui.text_w(msg, 14) + 40
+        box = pygame.Surface((w, 40), pygame.SRCALPHA)
+        pygame.draw.rect(box, (190, 30, 30, 235), box.get_rect(), border_radius=20)
+        ui.text(box, msg, (w // 2, 20), 14, (255, 255, 255), anchor="center")
+        box.set_alpha(int(255 * a))
+        surf.blit(box, (W // 2 - w // 2, H - 100))
 
     def draw_fs_hint(self, surf):
         if self.fs_hint_t <= 0 or not self.fullscreen:
@@ -415,6 +508,10 @@ class Shell:
                     continue
             self.screen_obj.handle(ev)
         self.downloads.update(dt)
+        if self.sys_crash_t > 0:
+            self.sys_crash_t -= dt
+            if self.sys_crash_t <= 0:
+                self.system_crash()
         # a blue screen planned with the Terminal "bluescreen" command
         if self.bsod_plan:
             self.bsod_plan[1] -= dt
@@ -439,6 +536,9 @@ class Shell:
         if self.fs_hint_t > 0:
             self.fs_hint_t -= dt
             self.draw_fs_hint(self.screen)
+        if self.persist_warn_t > 0:
+            self.persist_warn_t -= dt
+            self.draw_persist_warning(self.screen)
 
     def run(self):
         while self.running:
@@ -457,7 +557,7 @@ def main():
     except Exception:
         # Write a log next to main.py so problems can be reported even when
         # started without a console (START.bat uses pythonw).
-        with open("mericigo_error.log", "w", encoding="utf-8") as f:
+        with open(os.path.join(storage.DATA_DIR, "mericigo_error.log"), "w", encoding="utf-8") as f:
             traceback.print_exc(file=f)
         raise
 

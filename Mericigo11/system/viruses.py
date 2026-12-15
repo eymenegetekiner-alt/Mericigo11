@@ -29,8 +29,15 @@ VIRUSES = {
     "locker": ("locker", 4, None),
     "prank": ("joke", 1, None),
     "cat": ("joke", 1, None),
+    "sallewin": ("gdi", 4, "VIRU006"),   # reward of the "system files" badge
 }
 ORDER = list(VIRUSES)
+REWARD_ONLY = {"sallewin": "sysfiles"}     # virus -> badge needed to see it on free.hack
+
+
+def visible_order():
+    from system import badges
+    return [v for v in ORDER if v not in REWARD_ONLY or badges.has(REWARD_ONLY[v])]
 DURATION = {"tunnel": 15.0}          # GDI effects build up for this long, then crash
 DEFAULT_DURATION = 20.0
 FLASH_SLOT = 0.4                     # seconds per flash state -> at most 2.5 flashes/s
@@ -45,6 +52,8 @@ def exe_name(vid):
 def crash_code(vid):
     if vid == "cmd":
         return "MANUALLY_INITIATED_CRASH"
+    if vid == "sysfiles":
+        return "CRITICAL_PROCESS_DIED"
     code = VIRUSES.get(vid, ("gdi", 0, "VIRU999"))[2] or "VIRU999"
     if vid == "tunnel" and lang.current() == "tr":
         return "V00000"          # as requested for the Turkish tunnel crash text
@@ -191,6 +200,16 @@ class VirusManager:
                 self.icon_trail.append((mx + random.uniform(-spread, spread) - 16,
                                         my + random.uniform(-spread, spread) - 16, random.random() < 0.55))
             del self.icon_trail[:-1500]
+        elif self.gdi == "sallewin":
+            # windows bounce up and down, each with its own rhythm
+            d = self.shell.desktop
+            if d:
+                amp = 6 + 50 * k
+                for i, w in enumerate(d.wm.windows):
+                    ox, oy = self.win_off.get(w.id, (0, 0))
+                    ny = int(-abs(math.sin(self.t * 3.0 + i * 0.9)) * amp)
+                    w.rect.move_ip(0, ny - oy)
+                    self.win_off[w.id] = (0, ny)
         elif self.gdi == "shake":
             amp = 2 + 16 * k
             self.shake_off = (random.randint(-int(amp), int(amp)), random.randint(-int(amp), int(amp)))
@@ -317,6 +336,14 @@ class VirusManager:
         err, warn = icons.error_icon(32), icons.warning_icon(32)
         for x, y, is_err in self.icon_trail:
             surf.blit(err if is_err else warn, (x, y))
+
+    def fx_sallewin(self, surf, k):
+        # the whole screen swings like a pendulum
+        ang = math.sin(self.t * 2.2) * (3 + 24 * k)
+        snap = pygame.transform.smoothscale(surf, (W // 2, H // 2))
+        rot = pygame.transform.rotozoom(snap, ang, 2.0 * (1 + 0.15 * k))
+        surf.fill((0, 0, 0))
+        surf.blit(rot, rot.get_rect(center=(W // 2, H // 2 - int(20 * k * abs(math.sin(self.t * 2.2))))))
 
     def fx_shake(self, surf, k):
         dx, dy = self.shake_off
