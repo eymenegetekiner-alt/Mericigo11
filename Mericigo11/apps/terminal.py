@@ -41,6 +41,63 @@ class TerminalApp(App):
         user = self.shell.user.get("name", "user")
         return f"C:\\Users\\{user}\\{self.cwd}>"
 
+    def c_virus(self, arg):
+        """virus <name.exe> /download | /delete | /block | /unblock"""
+        from system import viruses as vz
+        sh = self.shell
+        parts = arg.split()
+        act = next((p.lower() for p in parts if p.startswith("/")), "")
+        names = [p for p in parts if not p.startswith("/")]
+        if not names or act not in ("/download", "/delete", "/block", "/unblock"):
+            self.out(T("vc_usage"), (255, 200, 120))
+            self.out("  virus doom_clock.exe /download", (200, 200, 200))
+            return
+        key = names[0].lower().replace("_", "-")
+        key = key[:-4] if key.endswith(".exe") else key
+        vid = None
+        for v in vz.visible_order():
+            if key in (v, vz.exe_name(v).lower()[:-4], T("vname_" + v).lower().replace(" ", "-")):
+                vid = v
+                break
+        if vid is None:
+            self.out(T("vc_notfound", n=names[0]), (255, 120, 120))
+            return
+        exe = vz.exe_name(vid)
+        blocked = sh.data.setdefault("blocked_viruses", [])
+        if act == "/download":
+            if vid in blocked:
+                self.out(T("vc_isblocked", n=exe), (255, 120, 120))
+                return
+            sh.downloads.start("v:" + vid)
+            self.out(T("vc_downloading", n=exe), (120, 230, 120))
+        elif act == "/delete":
+            if sh.viruses.gdi == vid:
+                sh.stop_virus_effects()
+            inst = sh.data.setdefault("virus_installed", [])
+            was = vid in inst or any(f.get("app") == "v:" + vid for fs in sh.data.get("fs", {}).values() for f in fs)
+            if vid in inst:
+                inst.remove(vid)
+            for k in sh.data.get("fs", {}):
+                sh.data["fs"][k] = [f for f in sh.data["fs"][k] if f.get("app") != "v:" + vid]
+            sh.data.get("icon_pos", {}).pop("virus:" + vid, None)
+            q = sh.data.get("quarantine", [])
+            if vid in q:
+                q.remove(vid)
+            sh.save()
+            self.out(T("vc_deleted" if was else "vc_nothing", n=exe), (120, 230, 120) if was else (200, 200, 200))
+        elif act == "/block":
+            if vid not in blocked:
+                blocked.append(vid)
+            if sh.viruses.gdi == vid:
+                sh.stop_virus_effects()
+            sh.save()
+            self.out(T("vc_blocked", n=exe), (255, 200, 120))
+        else:
+            if vid in blocked:
+                blocked.remove(vid)
+            sh.save()
+            self.out(T("vc_unblocked", n=exe), (120, 230, 120))
+
     def out(self, s="", col=None):
         for ln in str(s).split("\n"):
             self.lines.append((ln, col))
@@ -63,6 +120,8 @@ class TerminalApp(App):
             return getattr(self, "c_" + cmd)(arg)
         if cmd == "appdelete" and badges.has("bluescreen"):
             return self.c_appdelete(arg)
+        if cmd == "virus":
+            return self.c_virus(arg)
         from system import ownerpack, ownercmds
         if ownerpack.is_owner():
             ownerpack.event(self.shell, "cmd:" + cmd)
@@ -88,6 +147,7 @@ class TerminalApp(App):
                     self.out(f"  {c.upper():10s} {T('term_h_' + c)}", (255, 230, 160))
             if badges.has("bluescreen"):
                 self.out(f"  {'APPDELETE':10s} {T('term_h_appdelete')}", (120, 190, 255))
+            self.out(f"  {'VIRUS':10s} {T('vc_usage')}", (255, 200, 120))
             from system import ownerpack as _op
             if _op.is_owner():
                 self.out("  " + T("term_owner_help"), (255, 215, 0))

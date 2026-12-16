@@ -445,6 +445,10 @@ class Shell:
 
     def run_virus(self, vid):
         """Double-click on an installed virus."""
+        if vid in self.data.get("blocked_viruses", []):
+            from system.viruses import exe_name
+            self.notify(T("vc_block_title"), T("vc_blocked", n=exe_name(vid)), "antivirus")
+            return
         if self.av.on:
             from system import sound
             sound.alarm()

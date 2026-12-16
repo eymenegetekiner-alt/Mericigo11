@@ -51,6 +51,10 @@ class DownloadManager:
     def start(self, app_id):
         if self.downloading(app_id):
             return
+        if app_id.startswith("v:") and app_id[2:] in self.shell.data.get("blocked_viruses", []):
+            from system.viruses import exe_name
+            self.shell.notify(T("vc_block_title"), T("vc_isblocked", n=exe_name(app_id[2:])), "antivirus")
+            return
         self.jobs.append(Job([app_id], SINGLE_TIME, T("app_" + app_id)))
 
     def start_all(self, app_ids):
