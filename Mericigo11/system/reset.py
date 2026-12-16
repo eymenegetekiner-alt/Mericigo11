@@ -62,6 +62,9 @@ class ResetScreen:
         self.keys = make_timeline()
         self.done = False
         self.hold = 0.0
+        self.alt_down = False      # secret: hold Alt for 10 s -> "Set To Owner and Reset"
+        self.alt_t = 0.0
+        self.owner_btn = False
         if stage == "progress":
             self.start()
 
@@ -86,6 +89,10 @@ class ResetScreen:
             self.mouse = ev.pos
         if self.stage != "confirm":
             return                      # progress can't be cancelled
+        if ev.type == pygame.KEYDOWN and ev.key in (pygame.K_LALT, pygame.K_RALT):
+            self.alt_down = True
+        elif ev.type == pygame.KEYUP and ev.key in (pygame.K_LALT, pygame.K_RALT):
+            self.alt_down = False
         if ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
             self.hits.click(ev.pos)
         elif ev.type == pygame.KEYDOWN:
@@ -94,7 +101,21 @@ class ResetScreen:
             elif ev.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
                 self.start()
 
+    def set_owner(self):
+        from system import badges
+        badges.unlock(self.shell, badges.HIDDEN)
+        self.start()
+
     def update(self, dt):
+        if self.stage == "confirm" and not self.owner_btn:
+            held = self.alt_down
+            try:
+                held = held or bool(pygame.key.get_mods() & pygame.KMOD_ALT)
+            except Exception:
+                pass
+            self.alt_t = self.alt_t + dt if held else 0.0
+            if self.alt_t >= 10.0:
+                self.owner_btn = True
         if self.stage != "progress":
             return
         if self.done:
@@ -140,6 +161,17 @@ class ResetScreen:
                 ui.rrect(surf, (200, 200, 200), r, 6, 1)
                 ui.text(surf, label, r.center, 15, (26, 26, 26), anchor="center")
             self.hits.add(r, act)
+        if self.alt_t > 1.0 and not self.owner_btn:
+            # a thin gold line quietly fills while Alt is held
+            pygame.draw.rect(surf, (230, 180, 40), (card.x + 10, card.bottom - 6, int((card.w - 20) * min(1, self.alt_t / 10)), 2))
+        if self.owner_btn:
+            ob = pygame.Rect(0, 0, 300, 46)
+            ob.midtop = (card.centerx, card.bottom + 24)
+            hov = ob.collidepoint(self.mouse)
+            ui.rrect(surf, (255, 205, 60) if hov else (230, 175, 30), ob, 8)
+            ui.rrect(surf, (120, 80, 0), ob, 8, 2)
+            ui.text(surf, "Set To Owner and Reset", ob.center, 16, (40, 25, 0), True, "center")
+            self.hits.add(ob, self.set_owner)
 
     def draw_progress(self, surf):
         ui.spinner(surf, (W // 2, H // 2 - 60), 24, (255, 255, 255))

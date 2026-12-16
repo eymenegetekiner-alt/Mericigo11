@@ -108,10 +108,12 @@ class VirusManager:
             sound.fan_stop()
 
     def start(self, vid):
+        from system import ownerpack
+        ownerpack.event(self.shell, "virus:" + vid)      # OWNER achievements
         kind = VIRUSES[vid][0]
-        if kind in ("gdi", "popup", "locker"):
+        if kind in ("gdi", "fx", "popup", "locker"):
             sound.fan_start(0.15)          # the PC fan spins up
-        if kind == "gdi":
+        if kind in ("gdi", "fx"):
             self._undo_shake()
             self.gdi = vid
             self.t = 0.0
@@ -218,13 +220,30 @@ class VirusManager:
             if self.jitter_t <= 0:
                 self.jitter_t = 0.3
                 self._jitter_mouse(int(2 + 6 * k))
-        if self.t >= DURATION.get(self.gdi, DEFAULT_DURATION):
+        if self.t >= self.duration():
             vid = self.gdi
             self._undo_shake()
-            self.shell.virus_crash(vid)
+            if VIRUSES[vid][0] == "fx":          # OWNER effect without a crash: just ends
+                self.gdi = None
+                sound.fan_stop()
+                return
+            from system import ownerpack
+            end = ownerpack.END.get(vid)
+            if end == "mirload":
+                self.shell.virus_mirload(vid)
+            elif end == "wipe":
+                self.shell.virus_wipe(vid)
+            else:
+                self.shell.virus_crash(vid)
+
+    def duration(self):
+        from system import ownerpack
+        if self.gdi in ownerpack._BY_ID:
+            return ownerpack.FX_DURATION
+        return DURATION.get(self.gdi, DEFAULT_DURATION)
 
     def strength(self):
-        return min(1.0, self.t / DURATION.get(self.gdi, DEFAULT_DURATION))
+        return min(1.0, self.t / self.duration())
 
     def new_glitches(self, k):
         n = int(3 + 40 * k)
@@ -277,7 +296,11 @@ class VirusManager:
     # ------------------------------------------------------------ draw
     def apply(self, surf):
         if self.gdi:
-            getattr(self, "fx_" + self.gdi)(surf, self.strength())
+            from system import ownerpack
+            if self.gdi in ownerpack._BY_ID:
+                ownerpack.apply(self, surf, self.gdi, self.strength(), self.t)
+            else:
+                getattr(self, "fx_" + self.gdi)(surf, self.strength())
         if self.cat_t is not None:
             self.draw_cat(surf)
 
@@ -378,3 +401,8 @@ class VirusManager:
         ui.rrect(surf, (60, 60, 66), b, 12, 2)
         pygame.draw.polygon(surf, (255, 255, 255), [(hx - 6, b.bottom - 2), (hx + 8, b.bottom - 2), (hx, b.bottom + 12)])
         ui.text(surf, msg, b.center, 16, (30, 30, 30), True, "center")
+
+
+# OWNER pack: 50 more fake viruses (shown on free.hack only after "Set To Owner")
+from system import ownerpack as _ownerpack  # noqa: E402
+_ownerpack.register()

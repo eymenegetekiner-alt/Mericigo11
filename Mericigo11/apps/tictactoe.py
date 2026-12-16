@@ -73,6 +73,9 @@ class TicTacToeApp(App):
             self.result = w
             self.line = line
             self.score[w] += 1
+            if w == "X":
+                from system import ownerpack as _op
+                _op.event(self.shell, "win:tictactoe")
             return
         self.turn = "O" if self.turn == "X" else "X"
         if self.mode == "ai" and self.turn == "O":

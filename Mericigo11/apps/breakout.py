@@ -98,6 +98,8 @@ class BreakoutApp(App):
                 self.score += 10 * (ROWS - j)
                 if not self.bricks:
                     self.level += 1
+                    from system import ownerpack as _op
+                    _op.stat(self.shell, "breakout", value=self.level)
                     if self.level > 5:
                         self.finish("won")
                         return

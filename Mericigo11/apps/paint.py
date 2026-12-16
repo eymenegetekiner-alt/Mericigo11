@@ -68,6 +68,8 @@ class PaintApp(App):
             pygame.draw.ellipse(surf, self.color, rect, min(wdt, rect.w // 2, rect.h // 2) or 1)
 
     def flood(self, p):
+        from system import ownerpack as _op
+        _op.event(self.shell, "use:fill")
         w, h = self.canvas.get_size()
         if not (0 <= p[0] < w and 0 <= p[1] < h):
             return

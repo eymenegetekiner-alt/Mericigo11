@@ -68,6 +68,8 @@ class DownloadManager:
             while j.done_count < should:
                 self._make_file(j.app_ids[j.done_count])
                 j.done_count += 1
+                from system import ownerpack as _op
+                _op.stat(self.shell, "downloads")
             if j.progress >= 1:
                 j.finished = True
                 j.finished_at = self.clock

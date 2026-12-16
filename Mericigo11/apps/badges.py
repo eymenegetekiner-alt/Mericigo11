@@ -35,35 +35,55 @@ class BadgesApp(App):
     min_size = (620, 460)
     single_instance = True
 
+    def __init__(self, shell, **kw):
+        super().__init__(shell)
+        self.scroll = 0
+
+    def on_event(self, ev):
+        if ev.type == pygame.MOUSEWHEEL:
+            self.scroll = max(0, self.scroll - ev.y * 60)
+
     def draw(self, s):
         C = ui.C
         w, h = self.w, self.h
-        got = badges.unlocked()
+        allb = badges.visible()            # the secret OWNER badge is never listed
+        got = [b for b in allb if badges.has(b)]
         ui.text(s, T("app_badges"), (24, 18), 24, bold=True)
-        ui.text(s, T("bd_progress", n=len(got), total=len(badges.ORDER)), (24, 54), 13, C["sub"])
+        ui.text(s, T("bd_progress", n=len(got), total=len(allb)), (24, 54), 13, C["sub"])
         bar = pygame.Rect(24, 76, w - 48, 8)
         ui.rrect(s, C["border"], bar, 4)
-        ui.rrect(s, (220, 170, 30), (bar.x, bar.y, int(bar.w * len(got) / len(badges.ORDER)), bar.h), 4)
-        y = 100
-        for bid in badges.ORDER:
-            rarity, _ = badges.BADGES[bid]
+        ui.rrect(s, (220, 170, 30), (bar.x, bar.y, int(bar.w * len(got) / max(1, len(allb))), bar.h), 4)
+        area = pygame.Rect(0, 96, w, h - 96 - 30)
+        rowh = 100
+        content = len(allb) * rowh
+        self.scroll = max(0, min(self.scroll, max(0, content - area.h)))
+        clip = s.get_clip()
+        s.set_clip(area)
+        y = area.y + 4 - self.scroll
+        for bid in allb:
+            if y > area.bottom or y + rowh < area.y:
+                y += rowh
+                continue
+            rar = badges.rarity(bid)
+            col = badges.RARITY_COLOR.get(rar, (120, 120, 120))
             ok = bid in got
             r = pygame.Rect(24, y, w - 48, 92)
             ui.rrect(s, C["panel"], r, 8)
-            ui.rrect(s, badges.RARITY_COLOR[rarity] if ok else C["border"], r, 8, 2 if ok else 1)
-            medal(s, (r.x + 48, r.centery + 6), 26, badges.RARITY_COLOR[rarity], not ok)
-            tag = T("bd_rarity_" + rarity)
+            ui.rrect(s, col if ok else C["border"], r, 8, 2 if ok else 1)
+            medal(s, (r.x + 48, r.centery + 6), 26, col, not ok)
+            tag = T("bd_rarity_" + rar)
             tw = ui.text_w(tag, 11, True) + 16
-            ui.rrect(s, badges.RARITY_COLOR[rarity], (r.x + 92, r.y + 12, tw, 20), 10)
+            ui.rrect(s, col, (r.x + 92, r.y + 12, tw, 20), 10)
             ui.text(s, tag, (r.x + 92 + tw // 2, r.y + 22), 11, (255, 255, 255), True, "center")
-            ui.text(s, T("bd_" + bid), (r.x + 100 + tw, r.y + 12), 15, bold=True, maxw=r.w - tw - 260)
-            ui.text(s, T("bd_how_" + bid), (r.x + 92, r.y + 40), 12, C["sub"], maxw=r.w - 110)
-            ui.text(s, T("bd_reward") + ": " + T("bd_reward_" + bid), (r.x + 92, r.y + 62), 12,
-                    (16, 140, 60) if ok else C["sub"], maxw=r.w - 110)
+            ui.text(s, badges.title(bid), (r.x + 100 + tw, r.y + 12), 15, bold=True, maxw=r.w - tw - 260)
+            ui.text(s, badges.how(bid), (r.x + 92, r.y + 40), 12, C["sub"], maxw=r.w - 110)
+            rw = badges.reward(bid)
+            if rw:
+                ui.text(s, T("bd_reward") + ": " + rw, (r.x + 92, r.y + 62), 12, (16, 140, 60) if ok else C["sub"], maxw=r.w - 110)
             when = badges.unlocked_at(bid) if ok else None
-            if when:
-                ui.text(s, time.strftime("%d.%m.%Y %H:%M", time.localtime(when)), (r.right - 14, r.y + 14), 11, C["sub"], anchor="topright")
-            else:
-                ui.text(s, T("bd_locked"), (r.right - 14, r.y + 14), 11, C["sub"], anchor="topright")
-            y += 100
+            ui.text(s, time.strftime("%d.%m.%Y %H:%M", time.localtime(when)) if when else T("bd_locked"),
+                    (r.right - 14, r.y + 14), 11, C["sub"], anchor="topright")
+            y += rowh
+        s.set_clip(clip)
+        ui.scrollbar(s, (w - 10, area.y, 5, area.h), self.scroll, content, area.h)
         ui.text(s, T("bd_folder"), (24, h - 22), 11, C["sub"])

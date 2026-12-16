@@ -33,6 +33,8 @@ class LockScreen:
             self.checking = 0.7   # short "Welcome" moment
         else:
             self.error = T("wrong_password")
+            from system import ownerpack as _op
+            _op.event(self.shell, "use:wrongpw")
             self.shake_t = 0.5
             self.pw.set("")
 

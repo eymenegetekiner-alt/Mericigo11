@@ -70,6 +70,8 @@ class MinesweeperApp(App):
                 stack.extend(n for n in self.neighbors(cur) if n not in self.open)
         if len(self.open) == self.cols * self.rows - self.mines_n:
             self.state = "won"
+            from system import ownerpack as _op
+            _op.event(self.shell, "win:minesweeper")
             self.end_t = time.time()
             self.flags = set(self.mines)
 

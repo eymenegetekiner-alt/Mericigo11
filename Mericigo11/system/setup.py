@@ -28,6 +28,7 @@ class SetupScreen:
         self.error = ""
         self.t_step = 0.0
         self.load_t = 0.0
+        self.pick = None          # OWNER badge selection (set of badge ids) or None
         ui.set_theme("light")
 
     # ------------------------------------------------------------ flow
@@ -62,6 +63,12 @@ class SetupScreen:
                 self.pw2.focus_me()
                 return
         if self.step == 4:
+            from system import badges
+            if badges.has(badges.HIDDEN) and self.pick is None:
+                # OWNER: choose which achievements this PC starts with
+                self.pick = set(badges.unlocked())
+                self.pick_scroll = 0
+                return
             self.go(5)
             self.load_t = 0.0
             return
@@ -78,6 +85,16 @@ class SetupScreen:
     # ------------------------------------------------------------ events
     def handle(self, ev):
         if self.step == 5:
+            return
+        if self.pick is not None and self.step == 4:
+            if ev.type == pygame.MOUSEMOTION:
+                self.mouse = ev.pos
+            elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+                self.hits.click(ev.pos)
+            elif ev.type == pygame.MOUSEWHEEL:
+                self.pick_scroll = max(0, self.pick_scroll - ev.y * 60)
+            elif ev.type == pygame.KEYDOWN and ev.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
+                self.finish_pick()
             return
         if ev.type == pygame.MOUSEMOTION:
             self.mouse = ev.pos
@@ -123,10 +140,65 @@ class SetupScreen:
                 })
 
     # ------------------------------------------------------------ drawing
+    def finish_pick(self):
+        from system import badges
+        badges.apply_selection(self.pick)
+        self.go(5)
+        self.load_t = 0.0
+
+    def toggle_pick(self, b):
+        if b in self.pick:
+            self.pick.discard(b)
+        else:
+            self.pick.add(b)
+
+    def draw_pick(self, surf):
+        from system import badges
+        surf.blit(wallpaper.blurred(0, dim=110), (0, 0))
+        ui.shadow(surf, CARD, 12, 24, 120)
+        ui.rrect(surf, (255, 255, 255), CARD, 12)
+        x, y = CARD.x + 40, CARD.y + 30
+        ui.text(surf, T("setup_badges_title"), (x, y), 26, (26, 26, 26), True)
+        ui.text(surf, T("setup_badges_sub", n=len(self.pick)), (x, y + 38), 14, (96, 96, 96))
+        allb = badges.visible()
+        area = pygame.Rect(CARD.x + 30, CARD.y + 100, CARD.w - 60, CARD.h - 190)
+        cols = 2
+        rowh = 34
+        cw = area.w // cols
+        content = ((len(allb) + cols - 1) // cols) * rowh
+        self.pick_scroll = max(0, min(self.pick_scroll, max(0, content - area.h)))
+        clip = surf.get_clip()
+        surf.set_clip(area)
+        for i, b in enumerate(allb):
+            r = pygame.Rect(area.x + (i % cols) * cw, area.y + (i // cols) * rowh - self.pick_scroll, cw - 8, rowh - 4)
+            if not r.colliderect(area):
+                continue
+            on = b in self.pick
+            hov = r.collidepoint(self.mouse)
+            ui.rrect(surf, (232, 242, 252) if on else ((244, 244, 244) if hov else (250, 250, 250)), r, 6)
+            cb = pygame.Rect(r.x + 8, r.centery - 9, 18, 18)
+            ui.rrect(surf, (0, 103, 192) if on else (255, 255, 255), cb, 4)
+            ui.rrect(surf, (0, 103, 192) if on else (160, 160, 160), cb, 4, 1)
+            if on:
+                icons.draw_glyph_line(surf, "check", cb, (255, 255, 255))
+            col = badges.RARITY_COLOR.get(badges.rarity(b), (120, 120, 120))
+            pygame.draw.circle(surf, col, (r.x + 40, r.centery), 6)
+            ui.text(surf, badges.title(b), (r.x + 54, r.centery), 13, (26, 26, 26), anchor="midleft", maxw=r.w - 64)
+            self.hits.add(r.clip(area), lambda bb=b: self.toggle_pick(bb))
+        surf.set_clip(clip)
+        ui.scrollbar(surf, (area.right + 6, area.y, 5, area.h), self.pick_scroll, content, area.h)
+        by = CARD.bottom - 70
+        self.setup_button(surf, pygame.Rect(CARD.x + 40, by, 150, 40), T("setup_badges_all"), lambda: self.pick.update(allb), False)
+        self.setup_button(surf, pygame.Rect(CARD.x + 200, by, 150, 40), T("setup_badges_none"), self.pick.clear, False)
+        self.setup_button(surf, pygame.Rect(CARD.right - 50 - 150, by, 150, 40), T("btn_next"), self.finish_pick, True)
+
     def draw(self, surf):
         self.hits.clear()
         if self.step == 5:
             self.draw_loading(surf)
+            return
+        if self.pick is not None and self.step == 4:
+            self.draw_pick(surf)
             return
         surf.blit(wallpaper.blurred(0, dim=110), (0, 0))
         ui.shadow(surf, CARD, 12, 24, 120)

@@ -42,6 +42,8 @@ class Shell:
         self.apply_display(self.kiosk or bool(self.data.get("start_fullscreen")))
         self.clock = pygame.time.Clock()
         self.running = True
+        import time as _time
+        self.started_at = _time.time()
         # before setup: the saved language, or English if nothing is saved
         lang.set_lang(self.data.get("lang", "en") if self.data_status == "ok" else "en")
         ui.set_theme(self.data.get("theme", "light"))
@@ -87,6 +89,10 @@ class Shell:
             # the boot loader was deleted: nothing starts until the PC is reset
             from system.loader import LoaderMissingScreen
             self.goto(LoaderMissingScreen(self))
+        elif self.data_status == "ok" and str(self.data.get("infected", "")).startswith("wipe:"):
+            # OWNER wiper virus: stays until data.dll is deleted by hand
+            from system.wiper import WiperScreen
+            self.goto(WiperScreen(self, self.data["infected"][5:], wiping=False))
         elif self.data_status == "ok" and self.data.get("infected"):
             # a fake virus crashed Mericigo: crash screen on every start until a reset
             from system.crash import CrashScreen
@@ -150,6 +156,8 @@ class Shell:
         self.pending_toasts = []
 
     def lock(self):
+        from system import ownerpack as _op
+        _op.event(self, "use:lock")
         if not self.data.get("setup_done"):
             return
         if self.desktop:
@@ -230,6 +238,39 @@ class Shell:
         from system.boot import BootScreen
         self.goto(BootScreen(self, "crashboot"))
 
+    def virus_mirload(self, vid):
+        """OWNER virus: deletes the (fake) mirload.exe -> the PC won't start until reset."""
+        self.remove_app("mirload")
+        self.stop_virus_effects()
+        if self.data_status != "ok":
+            return
+        self.end_session()
+        from system.boot import BootScreen
+        self.goto(BootScreen(self, "crashboot"))
+
+    def virus_wipe(self, vid):
+        """OWNER virus: wipes the fake PC; only deleting data.dll gets rid of it."""
+        self.stop_virus_effects()
+        self.data["infected"] = "wipe:" + vid
+        self.save()
+        if self.data_status != "ok":
+            return
+        self.end_session()
+        from system.wiper import WiperScreen
+        self.goto(WiperScreen(self, vid))
+
+    def stop_virus_effects(self):
+        try:
+            self.viruses.gdi = None
+            self.viruses._undo_shake()
+        except Exception:
+            pass
+        try:
+            from system import sound
+            sound.fan_stop()
+        except Exception:
+            pass
+
     def after_reset(self):
         """Short boot logo, then setup from the first step."""
         ui.set_theme("light")
@@ -238,16 +279,23 @@ class Shell:
 
     # ------------------------------------------------------------ preferences
     def set_language(self, code):
+        from system import ownerpack as _op
+        _op.event(self, "use:lang")
         lang.set_lang(code)
         self.data["lang"] = code
         self.save()
 
     def set_theme(self, name):
+        from system import ownerpack as _op
+        if name == "dark":
+            _op.event(self, "use:dark")
         ui.set_theme(name)
         self.data["theme"] = name
         self.save()
 
     def set_wallpaper(self, idx):
+        from system import ownerpack as _op
+        _op.event(self, "use:wallpaper")
         self.data["wallpaper"] = idx
         self.save()
 
@@ -263,6 +311,9 @@ class Shell:
         return app_id in apps.PREINSTALLED or app_id in self.data.get("installed", [])
 
     def install(self, app_id):
+        from system import ownerpack as _op
+        if app_id not in self.data.get("installed", []):
+            _op.stat(self, "installs")
         inst = self.data.setdefault("installed", [])
         if app_id not in inst:
             inst.append(app_id)
@@ -283,6 +334,8 @@ class Shell:
         self.notify(T("uninstalled_title"), T("uninstalled_body", name=T("app_" + app_id)), "settings")
 
     def open_app(self, aid, **kw):
+        from system import ownerpack as _op
+        _op.event(self, "app:" + aid)
         if not self.desktop:
             return None
         if aid not in apps.SYSTEM_ONLY and not self.is_installed(aid):
@@ -458,6 +511,8 @@ class Shell:
             self.apply_display(bool(on))
 
     def toggle_fullscreen(self):
+        from system import ownerpack as _op
+        _op.event(self, "use:fullscreen")
         if getattr(self, "kiosk", False):
             return          # inside the virtual machine Mericigo is the whole screen
         self.set_fullscreen(not self.fullscreen)

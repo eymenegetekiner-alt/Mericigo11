@@ -63,6 +63,21 @@ class TerminalApp(App):
             return getattr(self, "c_" + cmd)(arg)
         if cmd == "appdelete" and badges.has("bluescreen"):
             return self.c_appdelete(arg)
+        from system import ownerpack, ownercmds
+        if ownerpack.is_owner():
+            ownerpack.event(self.shell, "cmd:" + cmd)
+            if cmd in ownercmds.COMMANDS:
+                try:
+                    ownercmds.COMMANDS[cmd](self, arg)
+                except Exception as e:
+                    self.out(f"{cmd}: {e}", (255, 120, 120))
+                return
+            if cmd == "help" and arg.strip().lower() == "owner":
+                self.out("OWNER: " + str(len(ownercmds.COMMANDS)), (255, 215, 0))
+                names = sorted(ownercmds.COMMANDS)
+                for i in range(0, len(names), 6):
+                    self.out("  " + "  ".join(f"{n:11s}" for n in names[i:i + 6]), (255, 230, 160))
+                return
         if cmd == "help":
             for c in ("help", "dir", "cls", "echo", "cd", "type", "start", "date", "time", "ver", "whoami", "shutdown", "bluescreen", "exit"):
                 self.out(f"  {c.upper():10s} {T('term_h_' + c)}")
@@ -73,6 +88,9 @@ class TerminalApp(App):
                     self.out(f"  {c.upper():10s} {T('term_h_' + c)}", (255, 230, 160))
             if badges.has("bluescreen"):
                 self.out(f"  {'APPDELETE':10s} {T('term_h_appdelete')}", (120, 190, 255))
+            from system import ownerpack as _op
+            if _op.is_owner():
+                self.out("  " + T("term_owner_help"), (255, 215, 0))
         elif cmd == "dir":
             self.out(" " + T("term_dir_of", path=f"C:\\Users\\{self.shell.user.get('name')}\\{self.cwd}"))
             self.out()

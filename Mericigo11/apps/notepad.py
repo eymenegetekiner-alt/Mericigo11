@@ -60,6 +60,8 @@ class NotepadApp(App):
         self.dialog = None
 
     def save(self, force_dialog=False):
+        from system import ownerpack as _op
+        _op.event(self.shell, "use:notepad")
         if self.name and self.folder and not force_dialog:
             storage.add_file(self.shell.data, self.folder, {"name": self.name, "type": "txt", "content": self.text}, replace=True)
             self.shell.save()

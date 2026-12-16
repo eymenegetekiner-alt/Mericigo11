@@ -76,6 +76,8 @@ class SnakeApp(App):
             self.snake.insert(0, nh)
             if nh == self.food:
                 self.score += 1
+                from system import ownerpack as _op
+                _op.stat(self.shell, "snake", value=self.score)
                 self.food = self.spawn()
             else:
                 self.snake.pop()

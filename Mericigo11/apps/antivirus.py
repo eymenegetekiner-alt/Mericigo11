@@ -49,6 +49,8 @@ class AntivirusApp(App):
         return self.shell.av
 
     def start_scan(self):
+        from system import ownerpack as _op
+        _op.event(self.shell, "use:scan")
         self.page = "scan"
         self.scan_t = 0.0
         self.scan_done = False

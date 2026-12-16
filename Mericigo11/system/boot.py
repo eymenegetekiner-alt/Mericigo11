@@ -17,7 +17,8 @@ class BootScreen:
         self.mode = mode
         self.t = 0.0
         # offer the reset only when there is something to reset
-        self.offer = mode in ("boot", "restart", "crashboot") and storage.exists()
+        self.offer = mode in ("boot", "restart", "crashboot") and storage.exists() \
+            and not str(shell.data.get("infected", "")).startswith("wipe:")  # wiper: only deleting data.dll helps
         self.no_loader = mode in ("boot", "restart", "crashboot") and bool(shell.data.get("mirload_missing"))
         if self.no_loader:
             self.offer = False      # no boot loader -> no logo; the error screen offers the reset

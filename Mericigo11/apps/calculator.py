@@ -123,6 +123,8 @@ class CalculatorApp(App):
             self.expr = f"{fmt(self.acc)} {k}"
             self.fresh = True
         elif k == "=":
+            from system import ownerpack as _op
+            _op.event(self.shell, "use:calc")
             if self.op:
                 b = self.value()
                 res = self.apply(self.acc, self.op, b)
